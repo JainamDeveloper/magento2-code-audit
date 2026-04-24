@@ -1,0 +1,236 @@
+<div class="admin__page-section code-audit__header">
+    <div class="admin__page-section-title">
+        <span class="title"><?= __('Database Security Scanner') ?></span>
+        <span class="subtitle">
+            <?= __('Scan database tables for malicious scripts, code injection, and suspicious content.') ?>
+        </span>
+    </div>
+    <div class="admin__page-section-item">
+        <div class="page-main-actions">
+            <div class="page-actions">
+                <div class="page-actions-buttons">
+                    <button id="db-scan-btn" title="<?= __('Scan Database') ?>" type="button" class="action-default primary" onclick="runDbScan()">
+                        <span><?= __('Scan Database') ?></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="admin__data-grid-wrap code-audit__grid">
+    <div id="db-loading-mask" class="admin__field note no-display code-audit__loader">
+        <div class="admin__control-support-text">
+            <span class="loader-text"><?= __('Scanning database for malicious content... This may take a while for large databases. Processing in batches to optimize memory usage.') ?></span>
+        </div>
+    </div>
+
+    <div id="db-results-wrapper" class="admin__data-grid-wrap no-display">
+        <div id="db-summary" class="code-audit__summary" style="margin-bottom: 20px;">
+            <div class="code-audit__summary-card code-audit__summary-critical">
+                <span class="code-audit__summary-label"><?= __('Critical') ?></span>
+                <span class="code-audit__summary-value" data-severity="Critical">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-high">
+                <span class="code-audit__summary-label"><?= __('High') ?></span>
+                <span class="code-audit__summary-value" data-severity="High">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-medium">
+                <span class="code-audit__summary-label"><?= __('Medium') ?></span>
+                <span class="code-audit__summary-value" data-severity="Medium">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-low">
+                <span class="code-audit__summary-label"><?= __('Total Issues') ?></span>
+                <span class="code-audit__summary-value" data-severity="Total">0</span>
+            </div>
+        </div>
+
+        <table class="data-grid" id="db-results-table">
+            <thead>
+                <tr>
+                    <th class="data-grid-th"><?= __('Severity') ?></th>
+                    <th class="data-grid-th"><?= __('Table') ?></th>
+                    <th class="data-grid-th"><?= __('Column') ?></th>
+                    <th class="data-grid-th"><?= __('Row ID') ?></th>
+                    <th class="data-grid-th"><?= __('Issue Type') ?></th>
+                    <th class="data-grid-th"><?= __('Message') ?></th>
+                    <th class="data-grid-th"><?= __('Suspicious Content') ?></th>
+                </tr>
+            </thead>
+            <tbody id="db-results-body">
+            </tbody>
+        </table>
+    </div>
+
+    <div id="db-empty-state" class="message message-success no-display">
+        <?= __('No malicious content detected in database. Your database appears clean.') ?>
+    </div>
+
+    <div id="db-recommendations" class="admin__page-section no-display" style="margin-top: 30px;">
+        <div class="admin__page-section-title">
+            <span class="title"><?= __('Security Prevention Recommendations') ?></span>
+        </div>
+        <div class="admin__page-section-content">
+            <ul id="recommendations-list" style="list-style: disc; padding-left: 20px;">
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script>
+function dbEscapeHtml(text) {
+    var map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    };
+    if (!text) {
+        return '';
+    }
+    return text.toString().replace(/[&<>"']/g, function (m) { return map[m]; });
+}
+
+function runDbScan() {
+    var loader = document.getElementById('db-loading-mask');
+    var wrapper = document.getElementById('db-results-wrapper');
+    var emptyState = document.getElementById('db-empty-state');
+    var recommendations = document.getElementById('db-recommendations');
+    var summary = document.getElementById('db-summary');
+
+    loader.classList.remove('no-display');
+    wrapper.classList.add('no-display');
+    emptyState.classList.add('no-display');
+    recommendations.classList.add('no-display');
+    summary.classList.add('no-display');
+
+    fetch('<?= $block->getAjaxUrl() ?>?isAjax=true', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: 'form_key=' + '<?= $block->getFormKey() ?>'
+    })
+        .then(function (response) {
+            if (!response.ok) {
+                throw new Error('HTTP error! status: ' + response.status);
+            }
+            var contentType = response.headers.get('content-type');
+            if (!contentType || !contentType.includes('application/json')) {
+                return response.text().then(function(text) {
+                    throw new Error('Expected JSON but got: ' + contentType + '\nResponse: ' + text.substring(0, 500));
+                });
+            }
+            return response.json();
+        })
+        .then(function (data) {
+            loader.classList.add('no-display');
+            if (!data.success) {
+                alert('Error: ' + (data.message || 'Unknown error'));
+                console.error('Database scan error:', data);
+                return;
+            }
+
+            var results = data.data || [];
+            var recs = data.recommendations || [];
+
+            if (results.length === 0) {
+                emptyState.classList.remove('no-display');
+                wrapper.classList.add('no-display');
+            } else {
+                emptyState.classList.add('no-display');
+                renderDbResults(results);
+                summary.classList.remove('no-display');
+            }
+
+            if (recs.length > 0) {
+                renderRecommendations(recs);
+                recommendations.classList.remove('no-display');
+            }
+        })
+        .catch(function (error) {
+            loader.classList.add('no-display');
+            var errorMsg = 'An error occurred while scanning the database.';
+            if (error.message) {
+                errorMsg += '\n\nDetails: ' + error.message;
+            }
+            alert(errorMsg);
+            console.error('Database scan error:', error);
+        });
+}
+
+function renderDbResults(results) {
+    var tbody = document.getElementById('db-results-body');
+    var summary = document.getElementById('db-summary');
+    var wrapper = document.getElementById('db-results-wrapper');
+
+    tbody.innerHTML = '';
+
+    var counts = {
+        'Critical': 0,
+        'High': 0,
+        'Medium': 0,
+        'Total': results.length
+    };
+
+    results.forEach(function (row) {
+        var sev = (row.severity || '').toString();
+        if (sev.toLowerCase() === 'critical') {
+            counts.Critical++;
+        } else if (sev.toLowerCase() === 'high') {
+            counts.High++;
+        } else if (sev.toLowerCase() === 'medium') {
+            counts.Medium++;
+        }
+
+        var tr = document.createElement('tr');
+        var severityClass =
+            sev === 'Critical' || sev === 'CRITICAL' ? 'critical' :
+            (sev === 'High' || sev === 'HIGH' ? 'high' :
+            (sev === 'Medium' || sev === 'MEDIUM' ? 'medium' : 'low'));
+
+        tr.innerHTML = `
+            <td>
+                <span class="audit-severity-badge ${severityClass}">${dbEscapeHtml(row.severity)}</span>
+            </td>
+            <td>${dbEscapeHtml(row.table)}</td>
+            <td>${dbEscapeHtml(row.column)}</td>
+            <td>${dbEscapeHtml(row.row_id)}</td>
+            <td>${dbEscapeHtml(row.issue)}</td>
+            <td>${dbEscapeHtml(row.message)}</td>
+            <td style="font-family: monospace; font-size: 0.85em; max-width: 300px; word-break: break-all;">
+                ${dbEscapeHtml(row.content || '')}
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    // Update summary
+    Object.keys(counts).forEach(function (key) {
+        var el = summary.querySelector('.code-audit__summary-value[data-severity="' + key + '"]');
+        if (el) {
+            el.textContent = counts[key];
+        }
+    });
+
+    wrapper.classList.remove('no-display');
+}
+
+function renderRecommendations(recs) {
+    var list = document.getElementById('recommendations-list');
+    list.innerHTML = '';
+
+    recs.forEach(function (rec) {
+        var li = document.createElement('li');
+        li.style.marginBottom = '10px';
+        li.innerHTML = `
+            <strong>${dbEscapeHtml(rec.title)}</strong> (Priority: ${dbEscapeHtml(rec.priority)})<br/>
+            <span style="color: #666;">${dbEscapeHtml(rec.description)}</span>
+        `;
+        list.appendChild(li);
+    });
+}
+</script>
+

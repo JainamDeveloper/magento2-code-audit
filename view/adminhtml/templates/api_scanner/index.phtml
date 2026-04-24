@@ -1,0 +1,252 @@
+<?php
+/** @var \Magneto\CodeAudit\Block\Adminhtml\Audit\ApiScanner\Index $block */
+$cachingGuide = $block->getCachingGuide();
+$restGridBlock = $block->getChildBlock('restGrid');
+$graphQlGridBlock = $block->getChildBlock('graphQlGrid');
+
+// Get statistics directly from the model
+$apiScanner = $block->getData('api_scanner');
+if (!$apiScanner) {
+    $objectManager = \Magento\Framework\App\ObjectManager::getInstance();
+    $apiScanner = $objectManager->get(\Magneto\CodeAudit\Model\ApiScanner::class);
+}
+
+$restApis = $apiScanner->getAllRestApis();
+$graphQlApis = $apiScanner->getAllGraphQlApis();
+
+$restCount = count($restApis);
+$graphQlCount = count($graphQlApis);
+
+$restWithCache = 0;
+$restWithoutCache = 0;
+$graphQlWithCache = 0;
+$graphQlWithoutCache = 0;
+
+foreach ($restApis as $api) {
+    $caching = $api['has_caching'];
+    if (is_array($caching) && isset($caching['has_caching']) && $caching['has_caching']) {
+        $restWithCache++;
+    } else {
+        $restWithoutCache++;
+    }
+}
+
+foreach ($graphQlApis as $api) {
+    $caching = $api['has_caching'];
+    if (is_array($caching) && isset($caching['has_caching']) && $caching['has_caching']) {
+        $graphQlWithCache++;
+    } else {
+        $graphQlWithoutCache++;
+    }
+}
+?>
+
+<style>
+.api-scanner-container {
+    padding: 20px;
+    background: #fff;
+}
+.api-section {
+    margin-bottom: 30px;
+}
+.api-section h2 {
+    border-bottom: 2px solid #eb5202;
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+    color: #41362f;
+}
+.stats-box {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+.stat-item {
+    flex: 1;
+    min-width: 200px;
+    padding: 15px;
+    background: #f5f5f5;
+    border-radius: 5px;
+    text-align: center;
+}
+.stat-item .number {
+    font-size: 32px;
+    font-weight: bold;
+    color: #eb5202;
+}
+.stat-item .label {
+    color: #666;
+    margin-top: 5px;
+}
+.info-box {
+    background-color: #e7f3ff;
+    border-left: 4px solid #1979c3;
+    padding: 15px;
+    margin-bottom: 20px;
+}
+.info-box h3 {
+    margin-top: 0;
+    color: #1979c3;
+}
+.warning-box {
+    background-color: #fff3cd;
+    border-left: 4px solid #ffc107;
+    padding: 15px;
+    margin-bottom: 20px;
+}
+.warning-box h3 {
+    margin-top: 0;
+    color: #856404;
+}
+.tabs {
+    display: flex;
+    border-bottom: 2px solid #ddd;
+    margin-bottom: 20px;
+}
+.tab {
+    padding: 10px 20px;
+    cursor: pointer;
+    border: none;
+    background: none;
+    font-size: 14px;
+    color: #666;
+}
+.tab.active {
+    border-bottom: 2px solid #eb5202;
+    color: #eb5202;
+    font-weight: bold;
+}
+.tab-content {
+    display: none;
+}
+.tab-content.active {
+    display: block;
+}
+</style>
+
+<div class="api-scanner-container">
+    <div class="page-title-wrapper">
+        <h1 class="page-title"><?= __('API Scanner - REST &amp; GraphQL') ?></h1>
+    </div>
+
+    <!-- Statistics -->
+    <div class="stats-box">
+        <div class="stat-item">
+            <div class="number"><?= $restCount ?></div>
+            <div class="label"><?= __('Total REST APIs') ?></div>
+        </div>
+        <div class="stat-item">
+            <div class="number" style="color: #28a745;"><?= $restWithCache ?></div>
+            <div class="label"><?= __('REST APIs with Caching') ?></div>
+        </div>
+        <div class="stat-item">
+            <div class="number" style="color: #dc3545;"><?= $restWithoutCache ?></div>
+            <div class="label"><?= __('REST APIs without Caching') ?></div>
+        </div>
+        <div class="stat-item">
+            <div class="number"><?= $graphQlCount ?></div>
+            <div class="label"><?= __('Total GraphQL APIs') ?></div>
+        </div>
+        <div class="stat-item">
+            <div class="number" style="color: #28a745;"><?= $graphQlWithCache ?></div>
+            <div class="label"><?= __('GraphQL APIs with Caching') ?></div>
+        </div>
+        <div class="stat-item">
+            <div class="number" style="color: #dc3545;"><?= $graphQlWithoutCache ?></div>
+            <div class="label"><?= __('GraphQL APIs without Caching') ?></div>
+        </div>
+    </div>
+
+    <!-- Caching Implementation Guide -->
+    <div class="api-section">
+        <h2><?= __('Caching Implementation Guide') ?></h2>
+        <div class="tabs">
+            <button class="tab active" onclick="showTab('rest-guide')"><?= __('REST API Caching') ?></button>
+            <button class="tab" onclick="showTab('graphql-guide')"><?= __('GraphQL Caching') ?></button>
+        </div>
+        
+        <div id="rest-guide" class="tab-content active">
+            <?php foreach ($cachingGuide['rest']['methods'] as $method): ?>
+            <div class="info-box" style="margin-bottom: 15px;">
+                <h3><?= $block->escapeHtml($method['title']) ?></h3>
+                <p><?= $block->escapeHtml($method['description']) ?></p>
+                <strong><?= __('Steps:') ?></strong>
+                <ol>
+                    <?php foreach ($method['steps'] as $step): ?>
+                    <li><?= $block->escapeHtml($step) ?></li>
+                    <?php endforeach; ?>
+                </ol>
+                <?php if (isset($method['example'])): ?>
+                <p><strong><?= __('Example:') ?></strong> <code><?= $block->escapeHtml($method['example']) ?></code></p>
+                <?php endif; ?>
+            </div>
+            <?php endforeach; ?>
+            
+            <!-- REST APIs Grid -->
+            <div style="margin-top: 30px;">
+                <h3 style="border-bottom: 2px solid #eb5202; padding-bottom: 10px; margin-bottom: 20px; color: #41362f;">
+                    <?= __('REST APIs') ?> (<?= $restCount ?>)
+                </h3>
+                <div class="warning-box" style="margin-bottom: 15px;">
+                    <p><strong><?= __('Note:') ?></strong> <?= __('APIs without caching may impact performance. Consider implementing caching for frequently accessed endpoints.') ?></p>
+                </div>
+                <?php if ($restGridBlock): ?>
+                    <?= $restGridBlock->toHtml() ?>
+                <?php else: ?>
+                    <p><?= __('Grid block not found. Please clear cache and try again.') ?></p>
+                <?php endif; ?>
+            </div>
+        </div>
+        
+        <div id="graphql-guide" class="tab-content">
+            <?php foreach ($cachingGuide['graphql']['methods'] as $method): ?>
+            <div class="info-box" style="margin-bottom: 15px;">
+                <h3><?= $block->escapeHtml($method['title']) ?></h3>
+                <p><?= $block->escapeHtml($method['description']) ?></p>
+                <strong><?= __('Steps:') ?></strong>
+                <ol>
+                    <?php foreach ($method['steps'] as $step): ?>
+                    <li><?= $block->escapeHtml($step) ?></li>
+                    <?php endforeach; ?>
+                </ol>
+            </div>
+            <?php endforeach; ?>
+            
+            <!-- GraphQL APIs Grid -->
+            <div style="margin-top: 30px;">
+                <h3 style="border-bottom: 2px solid #eb5202; padding-bottom: 10px; margin-bottom: 20px; color: #41362f;">
+                    <?= __('GraphQL APIs') ?> (<?= $graphQlCount ?>)
+                </h3>
+                <div class="warning-box" style="margin-bottom: 15px;">
+                    <p><strong><?= __('Note:') ?></strong> <?= __('GraphQL queries should implement cache identity for proper caching and cache invalidation.') ?></p>
+                </div>
+                <?php if ($graphQlGridBlock): ?>
+                    <?= $graphQlGridBlock->toHtml() ?>
+                <?php else: ?>
+                    <p><?= __('Grid block not found. Please clear cache and try again.') ?></p>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function showTab(tabId) {
+    // Hide all tab contents
+    document.querySelectorAll('.tab-content').forEach(function(content) {
+        content.classList.remove('active');
+    });
+    
+    // Remove active class from all tabs
+    document.querySelectorAll('.tab').forEach(function(tab) {
+        tab.classList.remove('active');
+    });
+    
+    // Show selected tab content
+    document.getElementById(tabId).classList.add('active');
+    
+    // Add active class to clicked tab
+    event.target.classList.add('active');
+}
+</script>
+

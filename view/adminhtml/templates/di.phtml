@@ -1,0 +1,250 @@
+<div class="admin__page-section code-audit__header">
+    <div class="admin__page-section-title">
+        <span class="title"><?= __('Dependency Injection Dashboard') ?></span>
+        <span class="subtitle">
+            <?= __('Review preferences, plugins, observers and RequireJS mixins defined by your modules.') ?>
+        </span>
+    </div>
+    <div class="admin__page-section-item">
+        <div class="admin__field-group">
+            <div class="admin__field">
+                <label class="admin__field-label" for="di_module_select"><span><?= __('Select Module') ?></span></label>
+                <div class="admin__field-control">
+                    <select id="di_module_select" class="admin__control-select">
+                        <option value="all"><?= __('-- All Modules --') ?></option>
+                        <?php foreach ($block->getModules() as $module): ?>
+                            <option value="<?= $module['name'] ?>">
+                                <?= $module['name'] ?><?= $module['enabled'] ? '' : ' (disabled)' ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="page-main-actions">
+            <div class="page-actions">
+                <div class="page-actions-buttons">
+                    <button id="di-scan-btn" title="<?= __('Run DI Scan') ?>" type="button" class="action-default primary" onclick="runDiScanDashboard()">
+                        <span><?= __('Run DI Scan') ?></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="admin__data-grid-wrap code-audit__grid">
+    <div class="code-audit__controls">
+        <div class="code-audit__filters">
+            <div class="admin__field">
+                <label class="admin__field-label" for="di_filter_type"><span><?= __('Type') ?></span></label>
+                <div class="admin__field-control">
+                    <select id="di_filter_type" class="admin__control-select">
+                        <option value="all"><?= __('All') ?></option>
+                        <option value="preference"><?= __('Preferences') ?></option>
+                        <option value="plugin"><?= __('Plugins') ?></option>
+                        <option value="observer"><?= __('Observers') ?></option>
+                        <option value="requirejs_mixins"><?= __('RequireJS Mixins') ?></option>
+                    </select>
+                </div>
+            </div>
+            <div class="admin__field">
+                <label class="admin__field-label" for="di_filter_query"><span><?= __('Search') ?></span></label>
+                <div class="admin__field-control">
+                    <input id="di_filter_query" class="admin__control-text" type="text" placeholder="<?= __('Search in details or file...') ?>" />
+                </div>
+            </div>
+            <div class="admin__field">
+                <label class="admin__field-label" for="di_filter_class"><span><?= __('Class') ?></span></label>
+                <div class="admin__field-control">
+                    <input id="di_filter_class" class="admin__control-text" type="text" placeholder="<?= __('Exact or partial class name (for/subject/instance)') ?>" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="di-loading-mask" class="admin__field note no-display code-audit__loader">
+        <div class="admin__control-support-text">
+            <span class="loader-text"><?= __('Building DI map...') ?></span>
+        </div>
+    </div>
+
+    <div id="di-results-wrapper" class="admin__data-grid-wrap no-display">
+        <table class="data-grid" id="di-results-table">
+            <thead>
+                <tr>
+                    <th class="data-grid-th"><?= __('Module') ?></th>
+                    <th class="data-grid-th"><?= __('Type') ?></th>
+                    <th class="data-grid-th"><?= __('Details') ?></th>
+                    <th class="data-grid-th"><?= __('File') ?></th>
+                </tr>
+            </thead>
+            <tbody id="di-results-body">
+            </tbody>
+        </table>
+    </div>
+
+    <div id="di-empty-state" class="message message-notice no-display"></div>
+</div>
+
+<script>
+// Local HTML escaper for DI dashboard (kept separate from main audit JS)
+function diEscapeHtml(text) {
+    var map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    };
+    if (!text) {
+        return '';
+    }
+    return text.toString().replace(/[&<>"']/g, function (m) { return map[m]; });
+}
+
+var diState = {
+    allRows: [],
+    filteredRows: [],
+    filters: {
+        type: 'all',
+        query: '',
+        className: ''
+    }
+};
+
+function runDiScanDashboard() {
+    var module = document.getElementById('di_module_select').value;
+    var loader = document.getElementById('di-loading-mask');
+    var wrapper = document.getElementById('di-results-wrapper');
+    var tbody = document.getElementById('di-results-body');
+    var emptyState = document.getElementById('di-empty-state');
+
+    loader.classList.remove('no-display');
+    wrapper.classList.add('no-display');
+    emptyState.classList.add('no-display');
+    emptyState.innerHTML = '';
+    tbody.innerHTML = '';
+
+    fetch('<?= $block->getAjaxUrl() ?>?isAjax=true', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: 'form_key=' + '<?= $block->getFormKey() ?>' + '&module=' + encodeURIComponent(module)
+    })
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
+            loader.classList.add('no-display');
+            if (!data.success) {
+                alert('Error: ' + data.message);
+                return;
+            }
+
+            diState.allRows = data.data || [];
+            applyDiFiltersAndRender();
+        })
+        .catch(function (error) {
+            loader.classList.add('no-display');
+            alert('An error occurred while building the DI map.');
+            console.error(error);
+        });
+}
+
+function applyDiFiltersAndRender() {
+    var type = diState.filters.type;
+    var query = (diState.filters.query || '').toLowerCase();
+    var className = (diState.filters.className || '').toLowerCase();
+    var emptyState = document.getElementById('di-empty-state');
+    var wrapper = document.getElementById('di-results-wrapper');
+    var tbody = document.getElementById('di-results-body');
+
+    tbody.innerHTML = '';
+
+    var filtered = diState.allRows.filter(function (row) {
+        if (type !== 'all') {
+            if ((row.issue || '').toString() !== type) {
+                return false;
+            }
+        }
+        if (query) {
+            var haystack = [
+                row.message,
+                row.file,
+                row.module
+            ].join(' ').toLowerCase();
+            if (haystack.indexOf(query) === -1) {
+                return false;
+            }
+        }
+        if (className) {
+            var target = (row.target || '').toString().toLowerCase();
+            var msg = (row.message || '').toString().toLowerCase();
+            if (target.indexOf(className) === -1 && msg.indexOf(className) === -1) {
+                return false;
+            }
+        }
+        return true;
+    });
+
+    diState.filteredRows = filtered;
+
+    if (filtered.length === 0) {
+        wrapper.classList.add('no-display');
+        emptyState.classList.remove('no-display');
+        emptyState.innerHTML = '<?= __('No DI configuration found for the current filters.') ?>';
+        return;
+    }
+
+    filtered.forEach(function (row) {
+        var tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${diEscapeHtml(row.module)}</td>
+            <td>${diEscapeHtml(row.issue)}</td>
+            <td>${diEscapeHtml(row.message)}</td>
+            <td class="audit-file-cell">${diEscapeHtml(row.file)}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    emptyState.classList.add('no-display');
+    wrapper.classList.remove('no-display');
+}
+
+function onDiFilterChange() {
+    var typeEl = document.getElementById('di_filter_type');
+    var queryEl = document.getElementById('di_filter_query');
+    var classEl = document.getElementById('di_filter_class');
+
+    if (typeEl) {
+        diState.filters.type = typeEl.value || 'all';
+    }
+    if (queryEl) {
+        diState.filters.query = queryEl.value || '';
+    }
+    if (classEl) {
+        diState.filters.className = classEl.value || '';
+    }
+
+    applyDiFiltersAndRender();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    var typeEl = document.getElementById('di_filter_type');
+    var queryEl = document.getElementById('di_filter_query');
+    var classEl = document.getElementById('di_filter_class');
+
+    if (typeEl) {
+        typeEl.addEventListener('change', onDiFilterChange);
+    }
+    if (queryEl) {
+        queryEl.addEventListener('keyup', onDiFilterChange);
+    }
+    if (classEl) {
+        classEl.addEventListener('keyup', onDiFilterChange);
+    }
+});
+</script>
+
+

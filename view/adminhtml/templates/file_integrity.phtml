@@ -1,0 +1,342 @@
+<div class="admin__page-section code-audit__header">
+    <div class="admin__page-section-title">
+        <span class="title"><?= __('File Integrity Monitor') ?></span>
+        <span class="subtitle">
+            <?= __('Monitor file changes to detect unauthorized modifications. Create a baseline and compare current files against it.') ?>
+        </span>
+    </div>
+    <div class="admin__page-section-item">
+        <div id="baseline-info" class="admin__field" style="margin-bottom: 15px;">
+            <div class="admin__field-label">
+                <span><?= __('Baseline Status') ?></span>
+            </div>
+            <div class="admin__field-control">
+                <span id="baseline-status-text"><?= __('Loading...') ?></span>
+            </div>
+        </div>
+        <div class="page-main-actions">
+            <div class="page-actions">
+                <div class="page-actions-buttons">
+                    <button id="create-baseline-btn" title="<?= __('Create Baseline') ?>" type="button" class="action-default primary" onclick="createBaseline()">
+                        <span><?= __('Create Baseline') ?></span>
+                    </button>
+                    <button id="compare-btn" title="<?= __('Compare with Baseline') ?>" type="button" class="action-default" onclick="compareWithBaseline()">
+                        <span><?= __('Compare with Baseline') ?></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="admin__data-grid-wrap code-audit__grid">
+    <div id="fi-loading-mask" class="admin__field note no-display code-audit__loader">
+        <div class="admin__control-support-text">
+            <span class="loader-text"><?= __('Processing... This may take a while for large codebases.') ?></span>
+        </div>
+    </div>
+
+    <div id="fi-results-wrapper" class="admin__data-grid-wrap no-display">
+        <div id="fi-summary" class="code-audit__summary" style="margin-bottom: 20px;">
+            <div class="code-audit__summary-card code-audit__summary-critical">
+                <span class="code-audit__summary-label"><?= __('Modified') ?></span>
+                <span class="code-audit__summary-value" data-type="modified">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-high">
+                <span class="code-audit__summary-label"><?= __('Added') ?></span>
+                <span class="code-audit__summary-value" data-type="added">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-medium">
+                <span class="code-audit__summary-label"><?= __('Deleted') ?></span>
+                <span class="code-audit__summary-value" data-type="deleted">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-low">
+                <span class="code-audit__summary-label"><?= __('Unchanged') ?></span>
+                <span class="code-audit__summary-value" data-type="unchanged">0</span>
+            </div>
+        </div>
+
+        <div class="admin__field" style="margin-bottom: 15px;">
+            <label class="admin__field-label">
+                <span><?= __('Filter') ?></span>
+            </label>
+            <div class="admin__field-control">
+                <select id="fi-filter-type" class="admin__control-select" onchange="filterResults()">
+                    <option value="all"><?= __('All Changes') ?></option>
+                    <option value="modified"><?= __('Modified Only') ?></option>
+                    <option value="added"><?= __('Added Only') ?></option>
+                    <option value="deleted"><?= __('Deleted Only') ?></option>
+                </select>
+            </div>
+        </div>
+
+        <table class="data-grid" id="fi-results-table">
+            <thead>
+                <tr>
+                    <th class="data-grid-th"><?= __('Status') ?></th>
+                    <th class="data-grid-th"><?= __('File Path') ?></th>
+                    <th class="data-grid-th"><?= __('Severity') ?></th>
+                    <th class="data-grid-th"><?= __('Size') ?></th>
+                    <th class="data-grid-th"><?= __('Modified Time') ?></th>
+                    <th class="data-grid-th"><?= __('Hash (SHA256)') ?></th>
+                </tr>
+            </thead>
+            <tbody id="fi-results-body">
+            </tbody>
+        </table>
+    </div>
+
+    <div id="fi-empty-state" class="message message-success no-display">
+        <?= __('No file changes detected. All files match the baseline.') ?>
+    </div>
+</div>
+
+<script>
+function fiEscapeHtml(text) {
+    var map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    };
+    if (!text) {
+        return '';
+    }
+    return text.toString().replace(/[&<>"']/g, function (m) { return map[m]; });
+}
+
+var fiState = {
+    allResults: {
+        modified: [],
+        added: [],
+        deleted: []
+    },
+    filteredResults: []
+};
+
+function loadBaselineInfo() {
+    fetch('<?= $block->getAjaxUrl() ?>?isAjax=true', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: 'form_key=' + '<?= $block->getFormKey() ?>' + '&action=baseline_info'
+    })
+    .then(function (response) { return response.json(); })
+    .then(function (data) {
+        var statusText = document.getElementById('baseline-status-text');
+        if (data.success && data.data.exists) {
+            statusText.innerHTML = 'Baseline created on ' + fiEscapeHtml(data.data.timestamp) + 
+                ' (' + data.data.total_files + ' files)';
+            statusText.style.color = '#007bdb';
+        } else {
+            statusText.innerHTML = 'No baseline found. Create one to start monitoring.';
+            statusText.style.color = '#e02b27';
+        }
+    })
+    .catch(function (error) {
+        console.error('Error loading baseline info:', error);
+    });
+}
+
+function createBaseline() {
+    var loader = document.getElementById('fi-loading-mask');
+    var wrapper = document.getElementById('fi-results-wrapper');
+    var emptyState = document.getElementById('fi-empty-state');
+
+    if (!confirm('This will create/update the baseline. Continue?')) {
+        return;
+    }
+
+    loader.classList.remove('no-display');
+    wrapper.classList.add('no-display');
+    emptyState.classList.add('no-display');
+
+    fetch('<?= $block->getAjaxUrl() ?>?isAjax=true', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: 'form_key=' + '<?= $block->getFormKey() ?>' + '&action=scan'
+    })
+    .then(function (response) {
+        if (!response.ok) {
+            throw new Error('HTTP error! status: ' + response.status);
+        }
+        var contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('application/json')) {
+            return response.text().then(function(text) {
+                throw new Error('Expected JSON but got: ' + contentType);
+            });
+        }
+        return response.json();
+    })
+    .then(function (data) {
+        loader.classList.add('no-display');
+        if (data.success) {
+            alert('Baseline created successfully!\n\n' + data.message);
+            loadBaselineInfo();
+        } else {
+            alert('Error: ' + (data.message || 'Unknown error'));
+        }
+    })
+    .catch(function (error) {
+        loader.classList.add('no-display');
+        alert('An error occurred while creating baseline.');
+        console.error(error);
+    });
+}
+
+function compareWithBaseline() {
+    var loader = document.getElementById('fi-loading-mask');
+    var wrapper = document.getElementById('fi-results-wrapper');
+    var emptyState = document.getElementById('fi-empty-state');
+    var summary = document.getElementById('fi-summary');
+
+    loader.classList.remove('no-display');
+    wrapper.classList.add('no-display');
+    emptyState.classList.add('no-display');
+    summary.classList.add('no-display');
+
+    fetch('<?= $block->getAjaxUrl() ?>?isAjax=true', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: 'form_key=' + '<?= $block->getFormKey() ?>' + '&action=compare'
+    })
+    .then(function (response) {
+        if (!response.ok) {
+            throw new Error('HTTP error! status: ' + response.status);
+        }
+        var contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('application/json')) {
+            return response.text().then(function(text) {
+                throw new Error('Expected JSON but got: ' + contentType);
+            });
+        }
+        return response.json();
+    })
+    .then(function (data) {
+        loader.classList.add('no-display');
+        if (!data.success) {
+            alert('Error: ' + (data.message || 'Unknown error'));
+            return;
+        }
+
+        var results = data.data || {};
+        fiState.allResults = {
+            modified: results.modified || [],
+            added: results.added || [],
+            deleted: results.deleted || []
+        };
+
+        var totalChanges = fiState.allResults.modified.length + 
+                          fiState.allResults.added.length + 
+                          fiState.allResults.deleted.length;
+
+        if (totalChanges === 0) {
+            emptyState.classList.remove('no-display');
+            wrapper.classList.add('no-display');
+        } else {
+            emptyState.classList.add('no-display');
+            renderResults();
+            summary.classList.remove('no-display');
+        }
+    })
+    .catch(function (error) {
+        loader.classList.add('no-display');
+        alert('An error occurred while comparing files.');
+        console.error(error);
+    });
+}
+
+function renderResults() {
+    var tbody = document.getElementById('fi-results-body');
+    var summary = document.getElementById('fi-summary');
+    var wrapper = document.getElementById('fi-results-wrapper');
+    var filterType = document.getElementById('fi-filter-type').value;
+
+    tbody.innerHTML = '';
+
+    // Filter results
+    var resultsToShow = [];
+    if (filterType === 'all' || filterType === 'modified') {
+        resultsToShow = resultsToShow.concat(fiState.allResults.modified.map(function(r) {
+            return { ...r, status: 'modified' };
+        }));
+    }
+    if (filterType === 'all' || filterType === 'added') {
+        resultsToShow = resultsToShow.concat(fiState.allResults.added.map(function(r) {
+            return { ...r, status: 'added' };
+        }));
+    }
+    if (filterType === 'all' || filterType === 'deleted') {
+        resultsToShow = resultsToShow.concat(fiState.allResults.deleted.map(function(r) {
+            return { ...r, status: 'deleted' };
+        }));
+    }
+
+    // Update summary
+    var modifiedEl = summary.querySelector('.code-audit__summary-value[data-type="modified"]');
+    var addedEl = summary.querySelector('.code-audit__summary-value[data-type="added"]');
+    var deletedEl = summary.querySelector('.code-audit__summary-value[data-type="deleted"]');
+    var unchangedEl = summary.querySelector('.code-audit__summary-value[data-type="unchanged"]');
+
+    if (modifiedEl) modifiedEl.textContent = fiState.allResults.modified.length;
+    if (addedEl) addedEl.textContent = fiState.allResults.added.length;
+    if (deletedEl) deletedEl.textContent = fiState.allResults.deleted.length;
+
+    // Render results
+    resultsToShow.forEach(function (item) {
+        var tr = document.createElement('tr');
+        var statusClass = item.status === 'modified' ? 'critical' : 
+                         (item.status === 'added' ? 'high' : 'medium');
+        var statusText = item.status === 'modified' ? 'Modified' : 
+                        (item.status === 'added' ? 'Added' : 'Deleted');
+        var severityClass = (item.severity || 'Low').toLowerCase();
+        var hash = item.status === 'modified' ? (item.new_hash || item.hash || '').substring(0, 16) + '...' : 
+                   (item.hash || '').substring(0, 16) + '...';
+        var size = item.status === 'modified' ? (item.new_size || item.size || 0) : (item.size || 0);
+        var mtime = item.status === 'modified' ? (item.new_mtime || item.mtime || '') : (item.mtime || '');
+
+        tr.innerHTML = `
+            <td>
+                <span class="audit-severity-badge ${statusClass}">${fiEscapeHtml(statusText)}</span>
+            </td>
+            <td style="font-family: monospace; font-size: 0.9em;">${fiEscapeHtml(item.file)}</td>
+            <td>
+                <span class="audit-severity-badge ${severityClass}">${fiEscapeHtml(item.severity || 'Low')}</span>
+            </td>
+            <td>${formatBytes(size)}</td>
+            <td>${fiEscapeHtml(mtime)}</td>
+            <td style="font-family: monospace; font-size: 0.85em;">${fiEscapeHtml(hash)}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    wrapper.classList.remove('no-display');
+}
+
+function filterResults() {
+    renderResults();
+}
+
+function formatBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    var k = 1024;
+    var sizes = ['B', 'KB', 'MB', 'GB'];
+    var i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+}
+
+// Load baseline info on page load
+document.addEventListener('DOMContentLoaded', function() {
+    loadBaselineInfo();
+});
+</script>
+

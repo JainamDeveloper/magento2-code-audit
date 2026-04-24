@@ -1,0 +1,94 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu>
+        <!-- Security Tools Parent Menu - Top Level (after Extensions) -->
+        <add id="Anvayapravaha_CodeAudit::security_tools"
+             title="Security Tools"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="20"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        
+        <!-- Security Tools Items -->
+        <add id="Anvayapravaha_CodeAudit::audit"
+             title="Code Audit Scanner"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="10"
+             parent="Anvayapravaha_CodeAudit::security_tools"
+             action="codeaudit/audit/index"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        <add id="Anvayapravaha_CodeAudit::di"
+             title="DI Map Dashboard"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="20"
+             parent="Anvayapravaha_CodeAudit::security_tools"
+             action="codeaudit/audit/diindex"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        <add id="Anvayapravaha_CodeAudit::db_scan"
+             title="Database Security Scanner"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="30"
+             parent="Anvayapravaha_CodeAudit::security_tools"
+             action="codeaudit/audit/dbindex"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        <add id="Anvayapravaha_CodeAudit::file_integrity"
+             title="File Integrity Monitor"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="40"
+             parent="Anvayapravaha_CodeAudit::security_tools"
+             action="codeaudit/audit/fileintegrityindex"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        <add id="Anvayapravaha_CodeAudit::security_vulnerability"
+             title="Security Vulnerability Scanner"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="50"
+             parent="Anvayapravaha_CodeAudit::security_tools"
+             action="codeaudit/audit/securityvulnerabilityindex"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        <add id="Anvayapravaha_CodeAudit::cron_jobs"
+             title="Cron Jobs Manager"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="60"
+             parent="Anvayapravaha_CodeAudit::security_tools"
+             action="codeaudit/audit/cronjobs"
+             resource="Anvayapravaha_CodeAudit::cron_jobs"/>
+        
+        <!-- Performance Optimization Parent Menu - Top Level (after Security Tools) -->
+        <add id="Anvayapravaha_CodeAudit::performance_tools"
+             title="Performance Optimization"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="25"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        
+        <!-- Performance Optimization Items -->
+        <add id="Anvayapravaha_CodeAudit::performance"
+             title="Performance Optimization Scanner"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="10"
+             parent="Anvayapravaha_CodeAudit::performance_tools"
+             action="codeaudit/audit/performanceindex"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        <add id="Anvayapravaha_CodeAudit::performance_dashboard"
+             title="Real-Time Performance Dashboard"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="20"
+             parent="Anvayapravaha_CodeAudit::performance_tools"
+             action="codeaudit/audit/performancedashboard"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        <add id="Anvayapravaha_CodeAudit::slow_queries"
+             title="Slow Database Queries Report"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="30"
+             parent="Anvayapravaha_CodeAudit::performance_tools"
+             action="codeaudit/audit/slowqueryindex"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+        <add id="Anvayapravaha_CodeAudit::api_scanner"
+             title="API Scanner (REST &amp; GraphQL)"
+             module="Anvayapravaha_CodeAudit"
+             sortOrder="40"
+             parent="Anvayapravaha_CodeAudit::performance_tools"
+             action="codeaudit/audit/apiscanner"
+             resource="Anvayapravaha_CodeAudit::audit"/>
+    </menu>
+</config>
+
+

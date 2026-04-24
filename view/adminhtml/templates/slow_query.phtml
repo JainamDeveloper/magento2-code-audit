@@ -1,0 +1,290 @@
+<div class="admin__page-section code-audit__header">
+    <div class="admin__page-section-title">
+        <span class="title"><?= __('Slow Database Queries Report') ?></span>
+        <span class="subtitle">
+            <?= __('Scan and analyze slow database queries, running queries, and query performance statistics.') ?>
+        </span>
+    </div>
+    <div class="admin__page-section-item">
+        <div class="page-main-actions">
+            <div class="page-actions">
+                <div class="page-actions-buttons">
+                    <button id="slow-query-scan-btn" title="<?= __('Scan Slow Queries') ?>" type="button" class="action-default primary" onclick="runSlowQueryScan()">
+                        <span><?= __('Scan Slow Queries') ?></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="admin__data-grid-wrap code-audit__grid">
+    <div id="slow-query-loading-mask" class="admin__field note no-display code-audit__loader">
+        <div class="admin__control-support-text">
+            <span class="loader-text"><?= __('Scanning database for slow queries...') ?></span>
+        </div>
+    </div>
+
+    <div id="slow-query-results-wrapper" class="admin__data-grid-wrap no-display">
+        <!-- Summary Cards -->
+        <div id="slow-query-summary" class="code-audit__summary" style="margin-bottom: 20px;">
+            <div class="code-audit__summary-card code-audit__summary-critical">
+                <span class="code-audit__summary-label"><?= __('Slow Queries') ?></span>
+                <span class="code-audit__summary-value" id="total-slow-queries">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-high">
+                <span class="code-audit__summary-label"><?= __('Running Queries') ?></span>
+                <span class="code-audit__summary-value" id="total-running-queries">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-medium">
+                <span class="code-audit__summary-label"><?= __('Longest Query') ?></span>
+                <span class="code-audit__summary-value" id="longest-query-time">0s</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-low">
+                <span class="code-audit__summary-label"><?= __('Avg Query Time') ?></span>
+                <span class="code-audit__summary-value" id="avg-query-time">0s</span>
+            </div>
+        </div>
+
+        <!-- Configuration Status -->
+        <div id="slow-query-config" class="admin__page-section" style="margin-bottom: 20px;">
+            <div class="admin__page-section-title">
+                <span class="title"><?= __('Slow Query Log Configuration') ?></span>
+            </div>
+            <div class="admin__page-section-content">
+                <div id="config-details"></div>
+            </div>
+        </div>
+
+        <!-- Query Statistics -->
+        <div id="query-statistics" class="admin__page-section" style="margin-bottom: 20px;">
+            <div class="admin__page-section-title">
+                <span class="title"><?= __('Query Statistics') ?></span>
+            </div>
+            <div class="admin__page-section-content">
+                <div id="stats-details"></div>
+            </div>
+        </div>
+
+        <!-- Running Queries -->
+        <div id="running-queries-section" class="admin__page-section" style="margin-bottom: 20px;">
+            <div class="admin__page-section-title">
+                <span class="title"><?= __('Currently Running Slow Queries') ?></span>
+            </div>
+            <div class="admin__page-section-content">
+                <div id="running-queries-table"></div>
+            </div>
+        </div>
+
+        <!-- Slow Query Log -->
+        <div id="slow-queries-section" class="admin__page-section" style="margin-bottom: 20px;">
+            <div class="admin__page-section-title">
+                <span class="title"><?= __('Slow Query Log') ?></span>
+            </div>
+            <div class="admin__page-section-content">
+                <div id="slow-queries-table"></div>
+            </div>
+        </div>
+
+        <!-- Recommendations -->
+        <div id="recommendations-section" class="admin__page-section">
+            <div class="admin__page-section-title">
+                <span class="title"><?= __('Recommendations') ?></span>
+            </div>
+            <div class="admin__page-section-content">
+                <div id="recommendations-list"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+require(['jquery'], function($) {
+    window.runSlowQueryScan = function() {
+        var btn = document.getElementById('slow-query-scan-btn');
+        var loader = document.getElementById('slow-query-loading-mask');
+        var resultsWrapper = document.getElementById('slow-query-results-wrapper');
+        
+        if (btn) btn.disabled = true;
+        if (loader) loader.classList.remove('no-display');
+        if (resultsWrapper) resultsWrapper.classList.add('no-display');
+        
+        var formKey = '<?= $block->getFormKey() ?>';
+        var ajaxUrl = '<?= $block->getAjaxUrl() ?>';
+        
+        fetch(ajaxUrl + '?isAjax=true&form_key=' + formKey, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(function(response) {
+            return response.json();
+        })
+        .then(function(data) {
+            if (loader) loader.classList.add('no-display');
+            if (btn) btn.disabled = false;
+            
+            if (data.success && data.data) {
+                displaySlowQueryResults(data.data);
+                if (resultsWrapper) resultsWrapper.classList.remove('no-display');
+            } else {
+                alert('Error: ' + (data.message || 'Failed to scan slow queries'));
+            }
+        })
+        .catch(function(error) {
+            if (loader) loader.classList.add('no-display');
+            if (btn) btn.disabled = false;
+            console.error('Error:', error);
+            alert('Error scanning slow queries: ' + error.message);
+        });
+    };
+    
+    function displaySlowQueryResults(data) {
+        // Update summary
+        if (document.getElementById('total-slow-queries')) {
+            document.getElementById('total-slow-queries').textContent = data.summary.total_slow_queries || 0;
+        }
+        if (document.getElementById('total-running-queries')) {
+            document.getElementById('total-running-queries').textContent = data.summary.total_running_queries || 0;
+        }
+        if (document.getElementById('longest-query-time')) {
+            document.getElementById('longest-query-time').textContent = (data.summary.longest_query_time || 0) + 's';
+        }
+        if (document.getElementById('avg-query-time')) {
+            document.getElementById('avg-query-time').textContent = (data.summary.average_query_time || 0) + 's';
+        }
+        
+        // Display configuration
+        var configHtml = '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px;">';
+        configHtml += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+        configHtml += '<strong>Slow Query Log:</strong> ';
+        configHtml += '<span style="color: ' + (data.summary.slow_query_log_enabled ? '#185b00' : '#e22626') + ';">';
+        configHtml += data.summary.slow_query_log_enabled ? 'Enabled' : 'Disabled';
+        configHtml += '</span></div>';
+        configHtml += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+        configHtml += '<strong>Long Query Time:</strong> ' + (data.summary.long_query_time || 0) + 's';
+        configHtml += '</div>';
+        if (data.summary.slow_query_log_file) {
+            configHtml += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+            configHtml += '<strong>Log File:</strong> ' + escapeHtml(data.summary.slow_query_log_file);
+            configHtml += '</div>';
+        }
+        configHtml += '</div>';
+        document.getElementById('config-details').innerHTML = configHtml;
+        
+        // Display query statistics
+        if (data.query_statistics) {
+            var stats = data.query_statistics;
+            var statsHtml = '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">';
+            statsHtml += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+            statsHtml += '<strong>Total Queries:</strong> ' + (stats.total_queries || 0).toLocaleString();
+            statsHtml += '</div>';
+            statsHtml += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+            statsHtml += '<strong>Queries/Second:</strong> ' + (stats.queries_per_second || 0);
+            statsHtml += '</div>';
+            statsHtml += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+            statsHtml += '<strong>Full Table Scans:</strong> ' + (stats.select_scan || 0).toLocaleString();
+            statsHtml += '</div>';
+            statsHtml += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+            statsHtml += '<strong>Temp Disk Tables:</strong> ' + (stats.created_tmp_disk_tables || 0).toLocaleString();
+            statsHtml += '</div>';
+            statsHtml += '</div>';
+            document.getElementById('stats-details').innerHTML = statsHtml;
+        }
+        
+        // Display running queries
+        if (data.running_queries && data.running_queries.length > 0) {
+            var runningHtml = '<table class="data-grid"><thead><tr>';
+            runningHtml += '<th>ID</th><th>User</th><th>Database</th><th>Time</th><th>State</th><th>Query</th><th>Severity</th>';
+            runningHtml += '</tr></thead><tbody>';
+            data.running_queries.forEach(function(query) {
+                var severityClass = query.severity ? query.severity.toLowerCase() : 'low';
+                runningHtml += '<tr>';
+                runningHtml += '<td>' + escapeHtml(query.id) + '</td>';
+                runningHtml += '<td>' + escapeHtml(query.user) + '</td>';
+                runningHtml += '<td>' + escapeHtml(query.database) + '</td>';
+                runningHtml += '<td>' + query.time + 's</td>';
+                runningHtml += '<td>' + escapeHtml(query.state) + '</td>';
+                runningHtml += '<td><code style="font-size: 11px;">' + escapeHtml(query.query_preview) + '</code></td>';
+                runningHtml += '<td><span class="audit-severity-badge ' + severityClass + '">' + escapeHtml(query.severity) + '</span></td>';
+                runningHtml += '</tr>';
+            });
+            runningHtml += '</tbody></table>';
+            document.getElementById('running-queries-table').innerHTML = runningHtml;
+        } else {
+            document.getElementById('running-queries-table').innerHTML = '<p>No slow queries currently running.</p>';
+        }
+        
+        // Display slow query log
+        if (data.slow_queries && data.slow_queries.length > 0) {
+            var slowHtml = '<table class="data-grid"><thead><tr>';
+            slowHtml += '<th>Timestamp</th><th>Query Time</th><th>Lock Time</th><th>Rows Sent</th><th>Rows Examined</th><th>Query</th><th>Severity</th>';
+            slowHtml += '</tr></thead><tbody>';
+            data.slow_queries.forEach(function(query) {
+                var severityClass = query.severity ? query.severity.toLowerCase() : 'low';
+                slowHtml += '<tr>';
+                slowHtml += '<td>' + escapeHtml(query.timestamp || 'N/A') + '</td>';
+                slowHtml += '<td>' + query.query_time + 's</td>';
+                slowHtml += '<td>' + query.lock_time + 's</td>';
+                slowHtml += '<td>' + query.rows_sent + '</td>';
+                slowHtml += '<td>' + query.rows_examined + '</td>';
+                slowHtml += '<td><code style="font-size: 11px;">' + escapeHtml(query.query_preview) + '</code></td>';
+                slowHtml += '<td><span class="audit-severity-badge ' + severityClass + '">' + escapeHtml(query.severity) + '</span></td>';
+                slowHtml += '</tr>';
+            });
+            slowHtml += '</tbody></table>';
+            document.getElementById('slow-queries-table').innerHTML = slowHtml;
+        } else {
+            document.getElementById('slow-queries-table').innerHTML = '<p>No slow queries found in log. ' + 
+                (data.summary.slow_query_log_enabled ? 'Slow query log is enabled but empty.' : 'Enable slow query log to track slow queries.') + '</p>';
+        }
+        
+        // Display recommendations
+        if (data.recommendations && data.recommendations.length > 0) {
+            var recHtml = '';
+            data.recommendations.forEach(function(rec) {
+                var priorityClass = rec.priority ? rec.priority.toLowerCase() : 'medium';
+                recHtml += '<div style="padding: 12px; margin-bottom: 10px; background: #fff; border-left: 4px solid ';
+                if (rec.priority === 'Critical' || rec.priority === 'High') {
+                    recHtml += '#d9534f';
+                } else if (rec.priority === 'Medium') {
+                    recHtml += '#f0ad4e';
+                } else {
+                    recHtml += '#5cb85c';
+                }
+                recHtml += '; border-radius: 4px;">';
+                recHtml += '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">';
+                recHtml += '<strong>' + escapeHtml(rec.issue) + '</strong>';
+                recHtml += '<span class="audit-severity-badge ' + priorityClass + '">' + escapeHtml(rec.priority) + '</span>';
+                recHtml += '</div>';
+                recHtml += '<div style="color: #666; font-size: 13px;">' + escapeHtml(rec.description) + '</div>';
+                if (rec.command) {
+                    recHtml += '<div style="margin-top: 8px; padding: 8px; background: #f5f5f5; border-radius: 3px; font-family: monospace; font-size: 12px;">';
+                    recHtml += '<strong>Command:</strong> <code>' + escapeHtml(rec.command) + '</code>';
+                    recHtml += '</div>';
+                }
+                recHtml += '<div style="margin-top: 5px; font-size: 11px; color: #999;">Category: ' + escapeHtml(rec.category) + '</div>';
+                recHtml += '</div>';
+            });
+            document.getElementById('recommendations-list').innerHTML = recHtml;
+        } else {
+            document.getElementById('recommendations-list').innerHTML = '<p>No recommendations at this time.</p>';
+        }
+    }
+    
+    function escapeHtml(text) {
+        if (!text) return '';
+        var map = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        };
+        return text.toString().replace(/[&<>"']/g, function(m) { return map[m]; });
+    }
+});
+</script>
+

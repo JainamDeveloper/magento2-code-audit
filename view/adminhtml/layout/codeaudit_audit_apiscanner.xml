@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <update handle="styles"/>
+    <body>
+        <referenceContainer name="content">
+            <block class="Anvayapravaha\CodeAudit\Block\Adminhtml\Audit\ApiScanner\Index" name="codeaudit.apiscanner.index" template="Anvayapravaha_CodeAudit::api_scanner/index.phtml">
+                <block class="Anvayapravaha\CodeAudit\Block\Adminhtml\Audit\ApiScanner\Grid" name="codeaudit.apiscanner.rest.grid" as="restGrid">
+                    <arguments>
+                        <argument name="api_type" xsi:type="string">rest</argument>
+                    </arguments>
+                </block>
+                <block class="Anvayapravaha\CodeAudit\Block\Adminhtml\Audit\ApiScanner\Grid" name="codeaudit.apiscanner.graphql.grid" as="graphQlGrid">
+                    <arguments>
+                        <argument name="api_type" xsi:type="string">graphql</argument>
+                    </arguments>
+                </block>
+            </block>
+        </referenceContainer>
+    </body>
+</page>
+

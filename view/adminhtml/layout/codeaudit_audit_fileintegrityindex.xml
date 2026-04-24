@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <title>File Integrity Monitor</title>
+        <css src="Anvayapravaha_CodeAudit::css/audit.css"/>
+    </head>
+    <body>
+        <referenceContainer name="content">
+            <block class="Anvayapravaha\CodeAudit\Block\Adminhtml\FileIntegrity" name="file.integrity" template="Anvayapravaha_CodeAudit::file_integrity.phtml">
+                <arguments>
+                    <argument name="css_class" xsi:type="string">file-integrity-dashboard</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>
+

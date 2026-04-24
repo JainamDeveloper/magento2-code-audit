@@ -1,0 +1,124 @@
+<?php
+/** @var \Magneto\CodeAudit\Block\Adminhtml\Audit\CronJobs\Index $block */
+$systemCrontab = $block->getSystemCrontab();
+$cronPhpInfo = $block->getCronPhpInfo();
+$gridBlock = $block->getChildBlock('grid');
+?>
+
+<style>
+.cron-jobs-container {
+    padding: 20px;
+    background: #fff;
+}
+.cron-section {
+    margin-bottom: 30px;
+}
+.cron-section h2 {
+    border-bottom: 2px solid #eb5202;
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+    color: #41362f;
+}
+.info-box {
+    background-color: #e7f3ff;
+    border-left: 4px solid #1979c3;
+    padding: 15px;
+    margin-bottom: 20px;
+}
+.info-box h3 {
+    margin-top: 0;
+    color: #1979c3;
+}
+.warning-box {
+    background-color: #fff3cd;
+    border-left: 4px solid #ffc107;
+    padding: 15px;
+    margin-bottom: 20px;
+}
+.warning-box h3 {
+    margin-top: 0;
+    color: #856404;
+}
+</style>
+
+<div class="cron-jobs-container">
+    <div class="page-title-wrapper">
+        <h1 class="page-title"><?= __('Cron Jobs Manager') ?></h1>
+    </div>
+
+    <!-- Cron.php Information -->
+    <div class="cron-section">
+        <h2><?= __('Magento Cron Entry Point') ?></h2>
+        <div class="<?= $cronPhpInfo['exists'] ? 'info-box' : 'warning-box' ?>">
+            <h3><?= __('pub/cron.php') ?></h3>
+            <p><strong><?= __('Status:') ?></strong> 
+                <?= $cronPhpInfo['exists'] ? __('File exists') : __('File not found') ?>
+            </p>
+            <p><strong><?= __('Path:') ?></strong> <?= $block->escapeHtml($cronPhpInfo['path_relative']) ?></p>
+            <p><strong><?= __('Recommended System Crontab Entry:') ?></strong></p>
+            <code style="background: #f5f5f5; padding: 5px 10px; display: inline-block; border-radius: 3px;">
+                <?= $block->escapeHtml($cronPhpInfo['recommended_schedule']) ?> 
+                /usr/bin/php <?= $block->escapeHtml($cronPhpInfo['path_relative']) ?>
+            </code>
+            <p style="margin-top: 10px;"><em><?= $block->escapeHtml($cronPhpInfo['description']) ?></em></p>
+        </div>
+    </div>
+
+    <!-- System Crontab -->
+    <?php if (!empty($systemCrontab)): ?>
+    <div class="cron-section">
+        <h2><?= __('System Crontab') ?> (<?= count($systemCrontab) ?> <?= __('entries') ?>)</h2>
+        <table class="data-grid">
+            <thead>
+                <tr>
+                    <th><?= __('Schedule') ?></th>
+                    <th><?= __('Human Readable') ?></th>
+                    <th><?= __('Command') ?></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($systemCrontab as $entry): ?>
+                <tr>
+                    <td><span style="background-color: #6c757d; color: white; padding: 4px 8px; border-radius: 3px; font-family: monospace; font-size: 11px;"><?= $block->escapeHtml($entry['schedule']) ?></span></td>
+                    <td><?= $block->escapeHtml($entry['schedule_human']) ?></td>
+                    <td><code><?= $block->escapeHtml($entry['command']) ?></code></td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php else: ?>
+    <div class="cron-section">
+        <h2><?= __('System Crontab') ?></h2>
+        <div class="warning-box">
+            <p><?= __('No system crontab found or not accessible. Make sure Magento cron is configured in your system crontab.') ?></p>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <!-- Magento Cron Jobs Grid -->
+    <div class="cron-section">
+        <h2><?= __('Magento Cron Jobs') ?></h2>
+        <?= $gridBlock ? $gridBlock->toHtml() : '' ?>
+    </div>
+
+    <!-- Legend -->
+    <div class="cron-section">
+        <h2><?= __('Legend') ?></h2>
+        <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+            <div>
+                <span style="background-color: #dc3545; color: white; padding: 4px 8px; border-radius: 3px; font-size: 11px; font-weight: bold;"><?= __('Core Module') ?></span>
+                <span style="margin-left: 5px;"><?= __('- Magento core, cannot be removed') ?></span>
+            </div>
+            <div>
+                <span style="background-color: #ffc107; color: #333; padding: 4px 8px; border-radius: 3px; font-size: 11px; font-weight: bold;"><?= __('Vendor Module') ?></span>
+                <span style="margin-left: 5px;"><?= __('- Third-party extension, can be disabled') ?></span>
+            </div>
+            <div>
+                <span style="background-color: #17a2b8; color: white; padding: 4px 8px; border-radius: 3px; font-size: 11px; font-weight: bold;"><?= __('Custom Module') ?></span>
+                <span style="margin-left: 5px;"><?= __('- Custom code, can be removed') ?></span>
+            </div>
+        </div>
+    </div>
+</div>
+

@@ -1,0 +1,1270 @@
+<div class="admin__page-section code-audit__header">
+    <div class="admin__page-section-title">
+        <span class="title"><?= __('Real-Time Performance Dashboard') ?></span>
+        <span class="subtitle">
+            <?= __('Live monitoring of website performance metrics, scores, and improvement areas.') ?>
+        </span>
+    </div>
+    <div class="admin__page-section-item">
+        <div class="page-main-actions">
+            <div class="page-actions">
+                <div class="page-actions-buttons">
+                    <button id="refresh-btn" title="<?= __('Refresh Metrics') ?>" type="button" class="action-default" onclick="refreshMetrics()">
+                        <span><?= __('Refresh') ?></span>
+                    </button>
+                    <label style="margin-left: 15px;">
+                        <input type="checkbox" id="auto-refresh" checked onchange="toggleAutoRefresh()">
+                        <span><?= __('Auto Refresh (30s)') ?></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="admin__data-grid-wrap code-audit__grid">
+    <div id="perf-loading-mask" class="admin__field note no-display code-audit__loader">
+        <div class="admin__control-support-text">
+            <span class="loader-text"><?= __('Loading performance metrics...') ?></span>
+        </div>
+    </div>
+
+    <!-- URL Performance Scanner -->
+    <div class="admin__page-section" style="margin-bottom: 20px;">
+        <div class="admin__page-section-title">
+            <span class="title"><?= __('URL Performance Scanner') ?></span>
+            <span class="subtitle">
+                <?= __('Scan any URL to identify page type and get performance metrics. URLs are automatically tracked for reporting.') ?>
+            </span>
+        </div>
+        <div class="admin__page-section-content">
+            <div class="admin__field" style="margin-bottom: 15px;">
+                <label class="admin__field-label" for="url-input">
+                    <span><?= __('Enter URL to Scan') ?></span>
+                </label>
+                <div class="admin__field-control" style="display: flex; gap: 10px;">
+                    <input type="text" 
+                           id="url-input" 
+                           class="admin__control-text" 
+                           placeholder="https://example.com/product.html"
+                           style="flex: 1;"
+                           onkeypress="if(event.key==='Enter') scanUrl()">
+                    <button type="button" 
+                            class="action-primary" 
+                            onclick="scanUrl()"
+                            id="scan-url-btn">
+                        <span><?= __('Scan URL') ?></span>
+                    </button>
+                </div>
+            </div>
+            <div id="url-scan-results" style="display: none;"></div>
+        </div>
+    </div>
+
+    <!-- URL Performance Report -->
+    <div class="admin__page-section" style="margin-bottom: 20px;">
+        <div class="admin__page-section-title">
+            <span class="title"><?= __('Tracked URL Performance Report') ?></span>
+            <span class="subtitle">
+                <?= __('View performance metrics for all tracked URLs. Data is collected when URLs are scanned.') ?>
+            </span>
+        </div>
+        <div class="admin__page-section-content">
+            <div class="admin__field" style="margin-bottom: 15px;">
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                    <div>
+                        <label style="margin-right: 5px;"><?= __('Search:') ?></label>
+                        <input type="text" id="url-report-search" class="admin__control-text" placeholder="Search URLs..." style="width: 200px;" onkeyup="loadUrlReport()">
+                    </div>
+                    <div>
+                        <label style="margin-right: 5px;"><?= __('Page Type:') ?></label>
+                        <select id="url-report-page-type" class="admin__control-select" onchange="loadUrlReport()" style="width: 150px;">
+                            <option value="">All Types</option>
+                            <option value="Homepage">Homepage</option>
+                            <option value="Product Details Page">Product</option>
+                            <option value="Category Page">Category</option>
+                            <option value="CMS Page">CMS Page</option>
+                            <option value="Checkout Page">Checkout</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="margin-right: 5px;"><?= __('Min Visits:') ?></label>
+                        <input type="number" id="url-report-min-visits" class="admin__control-text" value="0" min="0" style="width: 80px;" onchange="loadUrlReport()">
+                    </div>
+                    <div>
+                        <label style="margin-right: 5px;"><?= __('Min Response Time (ms):') ?></label>
+                        <input type="number" id="url-report-min-time" class="admin__control-text" value="0" min="0" style="width: 100px;" onchange="loadUrlReport()">
+                    </div>
+                    <button type="button" class="action-default" onclick="loadUrlReport()">
+                        <span><?= __('Refresh') ?></span>
+                    </button>
+                </div>
+            </div>
+            <div id="url-report-results"></div>
+        </div>
+    </div>
+
+    <!-- Performance Score Card -->
+    <div class="admin__page-section" style="margin-bottom: 20px;">
+        <div class="admin__page-section-title">
+            <span class="title"><?= __('Performance Score') ?></span>
+        </div>
+        <div class="admin__page-section-content">
+            <div style="display: flex; align-items: center; gap: 30px;">
+                <div style="position: relative; width: 200px; height: 200px;">
+                    <canvas id="score-chart" width="200" height="200"></canvas>
+                    <div id="score-text" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 36px; font-weight: bold; color: #1979c3; pointer-events: none;"></div>
+                </div>
+                <div style="flex: 1;">
+                    <div id="score-details"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Real-Time Metrics -->
+    <div class="admin__page-section" style="margin-bottom: 20px;">
+        <div class="admin__page-section-title">
+            <span class="title"><?= __('Real-Time Metrics') ?></span>
+            <span class="subtitle" id="last-update" style="float: right; font-size: 11px; color: #666;"></span>
+        </div>
+        <div class="admin__page-section-content">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px;">
+                <!-- Server Metrics -->
+                <div class="metric-card">
+                    <div class="metric-title"><?= __('Server') ?></div>
+                    <div class="metric-content">
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('CPU Usage:') ?></span>
+                            <span class="metric-value" id="cpu-usage">-</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('Memory Usage:') ?></span>
+                            <span class="metric-value" id="memory-usage">-</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('Disk Usage:') ?></span>
+                            <span class="metric-value" id="disk-usage">-</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('OPcache:') ?></span>
+                            <span class="metric-value" id="opcache-status">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Database Metrics -->
+                <div class="metric-card">
+                    <div class="metric-title"><?= __('Database') ?></div>
+                    <div class="metric-content">
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('Connections:') ?></span>
+                            <span class="metric-value" id="db-connections">-</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('Query Cache:') ?></span>
+                            <span class="metric-value" id="query-cache">-</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('Slow Query Log:') ?></span>
+                            <span class="metric-value" id="slow-query-log">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cache Metrics -->
+                <div class="metric-card">
+                    <div class="metric-title"><?= __('Cache') ?></div>
+                    <div class="metric-content">
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('Full Page Cache:') ?></span>
+                            <span class="metric-value" id="fpc-status">-</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('Cache Types Enabled:') ?></span>
+                            <span class="metric-value" id="cache-types-count">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Frontend Metrics -->
+                <div class="metric-card">
+                    <div class="metric-title"><?= __('Frontend') ?></div>
+                    <div class="metric-content">
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('Response Time:') ?></span>
+                            <span class="metric-value" id="response-time">-</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('CDN:') ?></span>
+                            <span class="metric-value" id="cdn-status">-</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-label"><?= __('Production Mode:') ?></span>
+                            <span class="metric-value" id="prod-mode">-</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Performance History Chart -->
+    <div class="admin__page-section" style="margin-bottom: 20px;">
+        <div class="admin__page-section-title">
+            <span class="title"><?= __('Performance History') ?></span>
+        </div>
+        <div class="admin__page-section-content">
+            <canvas id="history-chart" style="max-height: 300px;"></canvas>
+        </div>
+    </div>
+
+    <!-- Areas of Improvement -->
+    <div class="admin__page-section">
+        <div class="admin__page-section-title">
+            <span class="title"><?= __('Areas of Improvement') ?></span>
+        </div>
+        <div class="admin__page-section-content">
+            <div id="improvements-list"></div>
+        </div>
+    </div>
+</div>
+
+<style>
+.metric-card {
+    border: 1px solid #d6d6d6;
+    border-radius: 4px;
+    padding: 15px;
+    background: #f8f9fb;
+}
+
+.metric-title {
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 10px;
+    color: #333;
+    border-bottom: 1px solid #d6d6d6;
+    padding-bottom: 5px;
+}
+
+.metric-content {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.metric-item {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+}
+
+.metric-label {
+    color: #666;
+}
+
+.metric-value {
+    font-weight: 600;
+    color: #1979c3;
+}
+
+.improvement-item {
+    border: 1px solid #d6d6d6;
+    border-radius: 4px;
+    padding: 12px;
+    margin-bottom: 10px;
+    background: #ffffff;
+}
+
+.improvement-item.critical {
+    border-left: 4px solid #e22626;
+}
+
+.improvement-item.high {
+    border-left: 4px solid #ff9416;
+}
+
+.improvement-item.medium {
+    border-left: 4px solid #e69500;
+}
+
+.improvement-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
+.improvement-title {
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.improvement-category {
+    font-size: 11px;
+    color: #666;
+    background: #f4f6f8;
+    padding: 2px 8px;
+    border-radius: 10px;
+}
+
+.improvement-description {
+    font-size: 12px;
+    color: #666;
+    margin-top: 5px;
+}
+</style>
+
+<script>
+var autoRefreshInterval = null;
+
+function refreshMetrics() {
+    var loader = document.getElementById('perf-loading-mask');
+    if (loader) {
+        loader.classList.remove('no-display');
+    }
+
+    fetch('<?= $block->getAjaxUrl() ?>?isAjax=true', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: 'form_key=' + '<?= $block->getFormKey() ?>' + '&action=metrics'
+    })
+    .then(function (response) {
+        if (!response.ok) {
+            throw new Error('HTTP error! status: ' + response.status);
+        }
+        var contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('application/json')) {
+            return response.text().then(function(text) {
+                throw new Error('Expected JSON but got: ' + contentType + '\nResponse: ' + text.substring(0, 500));
+            });
+        }
+        return response.json();
+    })
+    .then(function (data) {
+        if (loader) {
+            loader.classList.add('no-display');
+        }
+        if (data.success && data.data) {
+            updateDashboard(data.data);
+        } else {
+            console.error('Error:', data.message || 'Unknown error');
+            alert('Error loading metrics: ' + (data.message || 'Unknown error'));
+        }
+    })
+    .catch(function (error) {
+        if (loader) {
+            loader.classList.add('no-display');
+        }
+        console.error('Error fetching metrics:', error);
+        alert('Error fetching performance metrics. Please check console for details.');
+    });
+}
+
+function updateDashboard(metrics) {
+    if (!metrics) {
+        console.error('No metrics data received');
+        alert('No metrics data available. Please check server configuration.');
+        return;
+    }
+
+    try {
+        // Update timestamp
+        if (document.getElementById('last-update')) {
+            document.getElementById('last-update').textContent = 'Last updated: ' + (metrics.timestamp || 'N/A');
+        }
+
+        // Update performance score
+        var score = metrics.performance_score || 0;
+        updateScoreChart(score);
+        updateScoreDetails(metrics);
+
+        // Update server metrics
+        if (metrics.server) {
+            if (document.getElementById('cpu-usage')) {
+                document.getElementById('cpu-usage').textContent = (metrics.server.cpu_usage || 0) + '%';
+            }
+            if (document.getElementById('memory-usage')) {
+                document.getElementById('memory-usage').textContent = (metrics.server.memory_usage || 0) + '%';
+            }
+            if (document.getElementById('disk-usage')) {
+                document.getElementById('disk-usage').textContent = (metrics.server.disk_usage || 0) + '%';
+            }
+            if (document.getElementById('opcache-status')) {
+                var opcacheEl = document.getElementById('opcache-status');
+                opcacheEl.textContent = metrics.server.opcache_enabled ? 'Enabled' : 'Disabled';
+                opcacheEl.style.color = metrics.server.opcache_enabled ? '#185b00' : '#e22626';
+            }
+        }
+
+        // Update database metrics
+        if (metrics.database) {
+            if (document.getElementById('db-connections')) {
+                document.getElementById('db-connections').textContent = metrics.database.connection_count || 0;
+            }
+            if (document.getElementById('query-cache')) {
+                var qcEl = document.getElementById('query-cache');
+                qcEl.textContent = metrics.database.query_cache_enabled ? 'Enabled' : 'Disabled';
+                qcEl.style.color = metrics.database.query_cache_enabled ? '#185b00' : '#e22626';
+            }
+            if (document.getElementById('slow-query-log')) {
+                var sqlEl = document.getElementById('slow-query-log');
+                sqlEl.textContent = metrics.database.slow_query_log_enabled ? 'Enabled' : 'Disabled';
+                sqlEl.style.color = metrics.database.slow_query_log_enabled ? '#185b00' : '#e22626';
+            }
+        }
+
+        // Update cache metrics
+        if (metrics.cache) {
+            if (document.getElementById('fpc-status')) {
+                var fpcEl = document.getElementById('fpc-status');
+                fpcEl.textContent = metrics.cache.full_page_cache_enabled ? 'Enabled' : 'Disabled';
+                fpcEl.style.color = metrics.cache.full_page_cache_enabled ? '#185b00' : '#e22626';
+            }
+            if (document.getElementById('cache-types-count')) {
+                var cacheTypesCount = metrics.cache.cache_types ? Object.keys(metrics.cache.cache_types).length : 0;
+                document.getElementById('cache-types-count').textContent = cacheTypesCount;
+            }
+        }
+
+        // Update frontend metrics
+        if (metrics.frontend) {
+            if (document.getElementById('response-time')) {
+                var rtEl = document.getElementById('response-time');
+                var rt = metrics.frontend.response_time || 0;
+                rtEl.textContent = rt + ' ms';
+                rtEl.style.color = rt < 1000 ? '#185b00' : (rt < 2000 ? '#e69500' : '#e22626');
+            }
+            if (document.getElementById('cdn-status')) {
+                var cdnEl = document.getElementById('cdn-status');
+                cdnEl.textContent = metrics.frontend.cdn_enabled ? 'Enabled' : 'Disabled';
+                cdnEl.style.color = metrics.frontend.cdn_enabled ? '#185b00' : '#666';
+            }
+        }
+
+        // Update application metrics
+        if (metrics.application && document.getElementById('prod-mode')) {
+            var pmEl = document.getElementById('prod-mode');
+            pmEl.textContent = metrics.application.production_mode ? 'Yes' : 'No';
+            pmEl.style.color = metrics.application.production_mode ? '#185b00' : '#e22626';
+        }
+
+        // Update improvements
+        updateImprovements(metrics.improvements || []);
+        
+        // Load and display performance history
+        loadPerformanceHistory();
+    } catch (error) {
+        console.error('Error updating dashboard:', error);
+        alert('Error updating dashboard: ' + error.message);
+    }
+}
+
+function updateScoreChart(score) {
+    var canvas = document.getElementById('score-chart');
+    var scoreText = document.getElementById('score-text');
+    
+    if (!canvas || !scoreText) return;
+    
+    scoreText.textContent = score;
+    
+    // Set color based on score
+    var color = score >= 80 ? '#185b00' : (score >= 60 ? '#e69500' : '#e22626');
+    scoreText.style.color = color;
+
+    // Draw circular progress using native canvas
+    var ctx = canvas.getContext('2d');
+    var centerX = canvas.width / 2;
+    var centerY = canvas.height / 2;
+    var radius = Math.min(centerX, centerY) - 15;
+    var lineWidth = 20;
+    var startAngle = -Math.PI / 2;
+    var endAngle = startAngle + (2 * Math.PI * score / 100);
+    
+    // Clear canvas
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw background circle
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+    ctx.strokeStyle = '#e8e8e8';
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+    
+    // Draw progress arc
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+}
+
+function updateScoreDetails(metrics) {
+    var detailsHtml = '<div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">';
+    detailsHtml += '<div><strong>Server:</strong> ' + getScoreColor(metrics.server) + '</div>';
+    detailsHtml += '<div><strong>Database:</strong> ' + getScoreColor(metrics.database) + '</div>';
+    detailsHtml += '<div><strong>Cache:</strong> ' + getScoreColor(metrics.cache) + '</div>';
+    detailsHtml += '<div><strong>Application:</strong> ' + getScoreColor(metrics.application) + '</div>';
+    detailsHtml += '<div><strong>Frontend:</strong> ' + getScoreColor(metrics.frontend) + '</div>';
+    detailsHtml += '</div>';
+    document.getElementById('score-details').innerHTML = detailsHtml;
+}
+
+function getScoreColor(metric) {
+    // Simplified scoring - in real implementation, calculate based on metric values
+    return '<span style="color: #185b00;">Good</span>';
+}
+
+function updateImprovements(improvements) {
+    var list = document.getElementById('improvements-list');
+    list.innerHTML = '';
+
+    if (improvements.length === 0) {
+        list.innerHTML = '<div class="message message-success">No improvements needed. Your site is performing well!</div>';
+        return;
+    }
+
+    improvements.forEach(function (imp) {
+        var div = document.createElement('div');
+        div.className = 'improvement-item ' + (imp.priority || 'medium').toLowerCase();
+        div.innerHTML = `
+            <div class="improvement-header">
+                <span class="improvement-title">${escapeHtml(imp.issue)}</span>
+                <span class="improvement-category">${escapeHtml(imp.category)}</span>
+            </div>
+            <div class="improvement-description">${escapeHtml(imp.description)}</div>
+            <div style="margin-top: 5px; font-size: 11px;">
+                <span style="color: #666;">Priority: </span>
+                <span class="audit-severity-badge ${(imp.priority || 'medium').toLowerCase()}">${escapeHtml(imp.priority)}</span>
+                <span style="margin-left: 10px; color: #666;">Impact: </span>
+                <span style="font-weight: 600; color: #1979c3;">${escapeHtml(imp.impact)}</span>
+            </div>
+        `;
+        list.appendChild(div);
+    });
+}
+
+function toggleAutoRefresh() {
+    var checkbox = document.getElementById('auto-refresh');
+    if (checkbox.checked) {
+        autoRefreshInterval = setInterval(refreshMetrics, 30000); // 30 seconds
+    } else {
+        if (autoRefreshInterval) {
+            clearInterval(autoRefreshInterval);
+            autoRefreshInterval = null;
+        }
+    }
+}
+
+function escapeHtml(text) {
+    var map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    };
+    if (!text) return '';
+    return text.toString().replace(/[&<>"']/g, function (m) { return map[m]; });
+}
+
+function scanUrl() {
+    var urlInput = document.getElementById('url-input');
+    var url = urlInput.value.trim();
+    var resultsDiv = document.getElementById('url-scan-results');
+    var scanBtn = document.getElementById('scan-url-btn');
+    
+    if (!url) {
+        alert('Please enter a URL to scan');
+        return;
+    }
+    
+    // Validate URL format
+    try {
+        new URL(url);
+    } catch (e) {
+        // If not a full URL, try to make it one
+        if (!url.startsWith('http://') && !url.startsWith('https://')) {
+            url = 'https://' + url;
+        }
+    }
+    
+    // Show loading
+    scanBtn.disabled = true;
+    scanBtn.innerHTML = '<span>Scanning...</span>';
+    resultsDiv.style.display = 'block';
+    resultsDiv.innerHTML = '<div class="admin__field note"><span class="loader-text">Scanning URL and analyzing performance...</span></div>';
+    
+    var formKey = '<?= $block->getFormKey() ?>';
+    var ajaxUrl = '<?= $block->getAjaxUrl() ?>';
+    
+    fetch(ajaxUrl + '?isAjax=true&action=url_scan&url=' + encodeURIComponent(url) + '&form_key=' + formKey, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        scanBtn.disabled = false;
+        scanBtn.innerHTML = '<span>Scan URL</span>';
+        
+        if (data.success && data.data) {
+            displayUrlResults(data.data);
+        } else {
+            resultsDiv.innerHTML = '<div class="message message-error">Error: ' + escapeHtml(data.message || 'Failed to scan URL') + '</div>';
+        }
+    })
+    .catch(error => {
+        scanBtn.disabled = false;
+        scanBtn.innerHTML = '<span>Scan URL</span>';
+        resultsDiv.innerHTML = '<div class="message message-error">Error: ' + escapeHtml(error.message) + '</div>';
+    });
+}
+
+function displayUrlResults(data) {
+    var resultsDiv = document.getElementById('url-scan-results');
+    
+    var pageTypeBadge = '';
+    var pageTypeClass = 'low';
+    if (data.page_type === 'Homepage') {
+        pageTypeClass = 'critical';
+    } else if (data.page_type === 'Product Details Page' || data.page_type === 'Category Page') {
+        pageTypeClass = 'high';
+    } else if (data.page_type === 'CMS Page') {
+        pageTypeClass = 'medium';
+    }
+    
+    var responseTimeClass = 'low';
+    if (data.response_time > 2000) {
+        responseTimeClass = 'critical';
+    } else if (data.response_time > 1000) {
+        responseTimeClass = 'high';
+    } else if (data.response_time > 500) {
+        responseTimeClass = 'medium';
+    }
+    
+    var html = '<div class="admin__page-section">';
+    html += '<div class="admin__page-section-title">';
+    html += '<span class="title">Scan Results</span>';
+    html += '</div>';
+    html += '<div class="admin__page-section-content">';
+    
+    // Page Type Identification
+    html += '<div class="admin__field" style="margin-bottom: 20px; padding: 15px; background: #f5f5f5; border-radius: 4px;">';
+    html += '<div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px;">';
+    html += '<strong>Page Type:</strong>';
+    html += '<span class="audit-severity-badge ' + pageTypeClass + '">' + escapeHtml(data.page_type) + '</span>';
+    html += '<span style="color: #666;">(' + escapeHtml(data.page_category) + ')</span>';
+    html += '</div>';
+    html += '<div style="margin-top: 10px;"><strong>URL:</strong> <a href="' + escapeHtml(data.url) + '" target="_blank">' + escapeHtml(data.url) + '</a></div>';
+    if (data.page_details && Object.keys(data.page_details).length > 0) {
+        html += '<div style="margin-top: 10px;"><strong>Details:</strong> ';
+        var details = [];
+        for (var key in data.page_details) {
+            details.push(key + ': ' + data.page_details[key]);
+        }
+        html += details.join(', ');
+        html += '</div>';
+    }
+    html += '</div>';
+    
+    // Performance Score
+    if (data.performance_score !== undefined) {
+        var scoreColor = data.performance_score >= 80 ? '#185b00' : (data.performance_score >= 60 ? '#e69500' : '#e22626');
+        html += '<div class="admin__field" style="margin-bottom: 20px; padding: 20px; background: #f5f5f5; border-radius: 4px;">';
+        html += '<div style="display: flex; align-items: center; gap: 20px;">';
+        html += '<div style="font-size: 48px; font-weight: bold; color: ' + scoreColor + ';">' + (data.performance_score || 0) + '</div>';
+        html += '<div>';
+        html += '<div style="font-size: 18px; font-weight: 600; color: #333;">Performance Score</div>';
+        html += '<div style="font-size: 14px; color: #666; margin-top: 5px;">Out of 100 points</div>';
+        html += '</div>';
+        html += '</div>';
+        html += '</div>';
+    }
+    
+    // Performance Metrics
+    html += '<div class="admin__field" style="margin-bottom: 20px;">';
+    html += '<div class="admin__page-section-title"><span class="title">Performance Metrics</span></div>';
+    html += '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-top: 15px;">';
+    
+    html += '<div style="padding: 15px; background: #fff; border: 1px solid #ddd; border-radius: 4px;">';
+    html += '<div style="font-size: 12px; color: #666; margin-bottom: 5px;">Response Time</div>';
+    html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + (data.response_time || 0) + ' <span style="font-size: 14px;">ms</span></div>';
+    html += '<span class="audit-severity-badge ' + responseTimeClass + '" style="margin-top: 5px; display: inline-block;">' + 
+            (data.response_time > 2000 ? 'Slow' : data.response_time > 1000 ? 'Moderate' : 'Fast') + '</span>';
+    html += '</div>';
+    
+    // TTFB Metric
+    if (data.ttfb !== undefined && data.ttfb > 0) {
+        var ttfbClass = 'low';
+        if (data.ttfb > 600) {
+            ttfbClass = 'critical';
+        } else if (data.ttfb > 400) {
+            ttfbClass = 'high';
+        } else if (data.ttfb > 200) {
+            ttfbClass = 'medium';
+        }
+        html += '<div style="padding: 15px; background: #fff; border: 1px solid #ddd; border-radius: 4px;">';
+        html += '<div style="font-size: 12px; color: #666; margin-bottom: 5px;">Time To First Byte (TTFB)</div>';
+        html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + (data.ttfb || 0) + ' <span style="font-size: 14px;">ms</span></div>';
+        html += '<span class="audit-severity-badge ' + ttfbClass + '" style="margin-top: 5px; display: inline-block;">' + 
+                (data.ttfb > 600 ? 'Very Slow' : data.ttfb > 400 ? 'Slow' : data.ttfb > 200 ? 'Moderate' : 'Fast') + '</span>';
+        html += '</div>';
+    }
+    
+    html += '<div style="padding: 15px; background: #fff; border: 1px solid #ddd; border-radius: 4px;">';
+    html += '<div style="font-size: 12px; color: #666; margin-bottom: 5px;">Page Size</div>';
+    html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + formatBytes(data.page_size || 0) + '</div>';
+    html += '</div>';
+    
+    html += '<div style="padding: 15px; background: #fff; border: 1px solid #ddd; border-radius: 4px;">';
+    html += '<div style="font-size: 12px; color: #666; margin-bottom: 5px;">HTTP Status</div>';
+    html += '<div style="font-size: 24px; font-weight: bold; color: ' + (data.status_code === 200 ? '#5cb85c' : '#d9534f') + ';">' + (data.status_code || 'N/A') + '</div>';
+    html += '</div>';
+    
+    if (data.analysis) {
+        html += '<div style="padding: 15px; background: #fff; border: 1px solid #ddd; border-radius: 4px;">';
+        html += '<div style="font-size: 12px; color: #666; margin-bottom: 5px;">Images</div>';
+        html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + (data.analysis.image_count || 0) + '</div>';
+        html += '</div>';
+        
+        html += '<div style="padding: 15px; background: #fff; border: 1px solid #ddd; border-radius: 4px;">';
+        html += '<div style="font-size: 12px; color: #666; margin-bottom: 5px;">Scripts</div>';
+        html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + (data.analysis.script_count || 0) + '</div>';
+        html += '</div>';
+        
+        html += '<div style="padding: 15px; background: #fff; border: 1px solid #ddd; border-radius: 4px;">';
+        html += '<div style="font-size: 12px; color: #666; margin-bottom: 5px;">CSS Files</div>';
+        html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + (data.analysis.css_count || 0) + '</div>';
+        html += '</div>';
+    }
+    
+    html += '</div>';
+    html += '</div>';
+    
+    // Areas of Improvement
+    if (data.improvements && data.improvements.length > 0) {
+        html += '<div class="admin__field" style="margin-bottom: 20px;">';
+        html += '<div class="admin__page-section-title"><span class="title">Areas of Improvement</span></div>';
+        html += '<div style="margin-top: 15px;">';
+        data.improvements.forEach(function(imp) {
+            html += '<div style="padding: 12px; margin-bottom: 10px; background: #fff; border-left: 4px solid ';
+            if (imp.priority === 'Critical' || imp.priority === 'High') {
+                html += '#d9534f';
+            } else if (imp.priority === 'Medium') {
+                html += '#f0ad4e';
+            } else {
+                html += '#5cb85c';
+            }
+            html += '; border-radius: 4px;">';
+            html += '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">';
+            html += '<strong>' + escapeHtml(imp.issue) + '</strong>';
+            html += '<span class="audit-severity-badge ' + (imp.priority || 'medium').toLowerCase() + '">' + escapeHtml(imp.priority) + '</span>';
+            html += '</div>';
+            html += '<div style="color: #666; font-size: 13px;">' + escapeHtml(imp.description) + '</div>';
+            html += '<div style="margin-top: 5px; font-size: 11px; color: #999;">Category: ' + escapeHtml(imp.category) + ' | Impact: ' + escapeHtml(imp.impact || 'Medium') + '</div>';
+            html += '</div>';
+        });
+        html += '</div>';
+        html += '</div>';
+    }
+    
+    // Recommendations (additional suggestions)
+    if (data.recommendations && data.recommendations.length > 0) {
+        html += '<div class="admin__field" style="margin-bottom: 20px;">';
+        html += '<div class="admin__page-section-title"><span class="title">Additional Recommendations</span></div>';
+        html += '<div style="margin-top: 15px;">';
+        data.recommendations.forEach(function(rec) {
+            html += '<div style="padding: 12px; margin-bottom: 10px; background: #fff; border-left: 4px solid ';
+            if (rec.priority === 'High') {
+                html += '#d9534f';
+            } else if (rec.priority === 'Medium') {
+                html += '#f0ad4e';
+            } else {
+                html += '#5cb85c';
+            }
+            html += '; border-radius: 4px;">';
+            html += '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">';
+            html += '<strong>' + escapeHtml(rec.issue) + '</strong>';
+            html += '<span class="audit-severity-badge ' + (rec.priority || 'medium').toLowerCase() + '">' + escapeHtml(rec.priority) + '</span>';
+            html += '</div>';
+            html += '<div style="color: #666; font-size: 13px;">' + escapeHtml(rec.description) + '</div>';
+            html += '<div style="margin-top: 5px; font-size: 11px; color: #999;">Category: ' + escapeHtml(rec.category) + '</div>';
+            html += '</div>';
+        });
+        html += '</div>';
+        html += '</div>';
+    }
+    
+    html += '</div>';
+    html += '</div>';
+    
+    resultsDiv.innerHTML = html;
+}
+
+function formatBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    var k = 1024;
+    var sizes = ['B', 'KB', 'MB', 'GB'];
+    var i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+}
+
+function loadPerformanceHistory() {
+    var canvas = document.getElementById('history-chart');
+    if (!canvas) {
+        return;
+    }
+    
+    var formKey = '<?= $block->getFormKey() ?>';
+    var ajaxUrl = '<?= $block->getAjaxUrl() ?>';
+    
+    fetch(ajaxUrl + '?isAjax=true&action=history&minutes=60&form_key=' + formKey, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success && data.data && Array.isArray(data.data) && data.data.length > 0) {
+            drawHistoryChart(canvas, data.data);
+        } else {
+            // Show message if no history available
+            var ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.font = '14px Arial';
+            ctx.fillStyle = '#666';
+            ctx.textAlign = 'center';
+            ctx.fillText('No performance history available yet. History will appear after a few refreshes.', canvas.width / 2, canvas.height / 2);
+        }
+    })
+    .catch(error => {
+        console.error('Error loading history:', error);
+    });
+}
+
+function drawHistoryChart(canvas, historyData) {
+    var ctx = canvas.getContext('2d');
+    var width = canvas.width = canvas.offsetWidth || 800;
+    var height = canvas.height = 300;
+    var padding = 40;
+    var chartWidth = width - (padding * 2);
+    var chartHeight = height - (padding * 2);
+    
+    // Clear canvas
+    ctx.clearRect(0, 0, width, height);
+    
+    if (!historyData || historyData.length === 0) {
+        ctx.font = '14px Arial';
+        ctx.fillStyle = '#666';
+        ctx.textAlign = 'center';
+        ctx.fillText('No data available', width / 2, height / 2);
+        return;
+    }
+    
+    // Prepare data
+    var scores = historyData.map(d => d.score || 0);
+    var responseTimes = historyData.map(d => d.response_time || 0);
+    var timestamps = historyData.map(d => d.datetime || d.timestamp || '');
+    
+    // Find min/max for scaling
+    var minScore = Math.min(...scores, 0);
+    var maxScore = Math.max(...scores, 100);
+    var minResponse = 0;
+    var maxResponse = Math.max(...responseTimes, 1000);
+    
+    // Draw grid
+    ctx.strokeStyle = '#e0e0e0';
+    ctx.lineWidth = 1;
+    for (var i = 0; i <= 5; i++) {
+        var y = padding + (chartHeight / 5) * i;
+        ctx.beginPath();
+        ctx.moveTo(padding, y);
+        ctx.lineTo(width - padding, y);
+        ctx.stroke();
+    }
+    
+    // Draw score line (left Y-axis, 0-100)
+    ctx.strokeStyle = '#1979c3';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var i = 0; i < scores.length; i++) {
+        var x = padding + (chartWidth / (scores.length - 1 || 1)) * i;
+        var scoreY = padding + chartHeight - ((scores[i] - minScore) / (maxScore - minScore || 1)) * chartHeight;
+        if (i === 0) {
+            ctx.moveTo(x, scoreY);
+        } else {
+            ctx.lineTo(x, scoreY);
+        }
+    }
+    ctx.stroke();
+    
+    // Draw response time line (right Y-axis, scaled)
+    ctx.strokeStyle = '#e22626';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var i = 0; i < responseTimes.length; i++) {
+        var x = padding + (chartWidth / (responseTimes.length - 1 || 1)) * i;
+        var rtY = padding + chartHeight - ((responseTimes[i] - minResponse) / (maxResponse - minResponse || 1)) * chartHeight;
+        if (i === 0) {
+            ctx.moveTo(x, rtY);
+        } else {
+            ctx.lineTo(x, rtY);
+        }
+    }
+    ctx.stroke();
+    
+    // Draw points
+    ctx.fillStyle = '#1979c3';
+    for (var i = 0; i < scores.length; i++) {
+        var x = padding + (chartWidth / (scores.length - 1 || 1)) * i;
+        var scoreY = padding + chartHeight - ((scores[i] - minScore) / (maxScore - minScore || 1)) * chartHeight;
+        ctx.beginPath();
+        ctx.arc(x, scoreY, 3, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    
+    ctx.fillStyle = '#e22626';
+    for (var i = 0; i < responseTimes.length; i++) {
+        var x = padding + (chartWidth / (responseTimes.length - 1 || 1)) * i;
+        var rtY = padding + chartHeight - ((responseTimes[i] - minResponse) / (maxResponse - minResponse || 1)) * chartHeight;
+        ctx.beginPath();
+        ctx.arc(x, rtY, 3, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    
+    // Draw labels
+    ctx.fillStyle = '#333';
+    ctx.font = '12px Arial';
+    ctx.textAlign = 'left';
+    
+    // Y-axis labels (Score)
+    for (var i = 0; i <= 5; i++) {
+        var value = minScore + ((maxScore - minScore) / 5) * (5 - i);
+        var y = padding + (chartHeight / 5) * i;
+        ctx.fillText(Math.round(value), 5, y + 4);
+    }
+    
+    // Y-axis labels (Response Time) - right side
+    ctx.textAlign = 'right';
+    for (var i = 0; i <= 5; i++) {
+        var value = minResponse + ((maxResponse - minResponse) / 5) * (5 - i);
+        var y = padding + (chartHeight / 5) * i;
+        ctx.fillText(Math.round(value) + 'ms', width - 5, y + 4);
+    }
+    
+    // X-axis labels (time)
+    ctx.textAlign = 'center';
+    var labelInterval = Math.max(1, Math.floor(timestamps.length / 6));
+    for (var i = 0; i < timestamps.length; i += labelInterval) {
+        var x = padding + (chartWidth / (timestamps.length - 1 || 1)) * i;
+        var timeLabel = timestamps[i];
+        if (timeLabel && timeLabel.length > 10) {
+            timeLabel = timeLabel.substring(11, 16); // Extract HH:MM
+        }
+        ctx.fillText(timeLabel || '', x, height - 10);
+    }
+    
+    // Draw legend
+    ctx.textAlign = 'left';
+    ctx.font = '12px Arial';
+    ctx.fillStyle = '#1979c3';
+    ctx.fillRect(width - 150, 10, 15, 2);
+    ctx.fillStyle = '#333';
+    ctx.fillText('Score', width - 130, 15);
+    
+    ctx.fillStyle = '#e22626';
+    ctx.fillRect(width - 150, 25, 15, 2);
+    ctx.fillStyle = '#333';
+    ctx.fillText('Response Time', width - 130, 30);
+}
+
+function loadUrlReport() {
+    var search = document.getElementById('url-report-search') ? document.getElementById('url-report-search').value : '';
+    var pageType = document.getElementById('url-report-page-type') ? document.getElementById('url-report-page-type').value : '';
+    var minVisits = document.getElementById('url-report-min-visits') ? parseInt(document.getElementById('url-report-min-visits').value) : 0;
+    var minTime = document.getElementById('url-report-min-time') ? parseFloat(document.getElementById('url-report-min-time').value) : 0;
+    var resultsDiv = document.getElementById('url-report-results');
+    
+    if (!resultsDiv) return;
+    
+    resultsDiv.innerHTML = '<div class="admin__field note"><span class="loader-text">Loading URL performance report...</span></div>';
+    
+    var formKey = '<?= $block->getFormKey() ?>';
+    var ajaxUrl = '<?= $block->getUrl("*/*/urlperformancereport") ?>';
+    
+    var params = new URLSearchParams({
+        'isAjax': 'true',
+        'action': 'report',
+        'form_key': formKey,
+        'search': search,
+        'page_type': pageType,
+        'min_visits': minVisits,
+        'min_response_time': minTime
+    });
+    
+    fetch(ajaxUrl + '?' + params.toString(), {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success && data.data) {
+            displayUrlReport(data.data);
+        } else {
+            resultsDiv.innerHTML = '<div class="message message-error">Error: ' + escapeHtml(data.message || 'Failed to load report') + '</div>';
+        }
+    })
+    .catch(error => {
+        resultsDiv.innerHTML = '<div class="message message-error">Error: ' + escapeHtml(error.message) + '</div>';
+    });
+}
+
+function displayUrlReport(data) {
+    var resultsDiv = document.getElementById('url-report-results');
+    if (!resultsDiv) return;
+    
+    if (!data.urls || data.urls.length === 0) {
+        resultsDiv.innerHTML = '<div class="admin__field note"><p>No tracked URLs found. Scan some URLs first to start tracking performance.</p></div>';
+        return;
+    }
+    
+    var html = '';
+    
+    // Summary
+    if (data.summary) {
+        html += '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px;">';
+        html += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+        html += '<div style="font-size: 12px; color: #666;">Total Tracked URLs</div>';
+        html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + data.summary.total_urls + '</div>';
+        html += '</div>';
+        html += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+        html += '<div style="font-size: 12px; color: #666;">Total Visits</div>';
+        html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + (data.summary.total_visits || 0).toLocaleString() + '</div>';
+        html += '</div>';
+        html += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+        html += '<div style="font-size: 12px; color: #666;">Average Response Time</div>';
+        html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + (data.summary.average_response_time || 0) + ' ms</div>';
+        html += '</div>';
+        html += '<div style="padding: 15px; background: #f8f9fb; border: 1px solid #ddd; border-radius: 4px;">';
+        html += '<div style="font-size: 12px; color: #666;">Average TTFB</div>';
+        html += '<div style="font-size: 24px; font-weight: bold; color: #1979c3;">' + (data.summary.average_ttfb || 0) + ' ms</div>';
+        html += '</div>';
+        html += '</div>';
+    }
+    
+    // URLs Table
+    html += '<table class="data-grid" style="width: 100%;">';
+    html += '<thead><tr>';
+    html += '<th>URL</th>';
+    html += '<th>Page Type</th>';
+    html += '<th>Visits</th>';
+    html += '<th>Avg Response Time</th>';
+    html += '<th>Avg TTFB</th>';
+    html += '<th>Min/Max Response</th>';
+    html += '<th>Performance Score</th>';
+    html += '<th>Last Visited</th>';
+    html += '<th>Actions</th>';
+    html += '</tr></thead><tbody>';
+    
+    data.urls.forEach(function(urlData) {
+        var scoreColor = urlData.performance_score >= 80 ? '#185b00' : (urlData.performance_score >= 60 ? '#e69500' : '#e22626');
+        var responseTimeClass = urlData.average_response_time > 2000 ? 'critical' : (urlData.average_response_time > 1000 ? 'high' : (urlData.average_response_time > 500 ? 'medium' : 'low'));
+        
+        html += '<tr>';
+        html += '<td><a href="' + escapeHtml(urlData.url) + '" target="_blank" style="word-break: break-all;">' + escapeHtml(urlData.url) + '</a></td>';
+        html += '<td>' + escapeHtml(urlData.page_type) + '</td>';
+        html += '<td>' + urlData.visits + '</td>';
+        html += '<td><span class="audit-severity-badge ' + responseTimeClass + '">' + urlData.average_response_time + ' ms</span></td>';
+        html += '<td>' + (urlData.average_ttfb > 0 ? urlData.average_ttfb + ' ms' : 'N/A') + '</td>';
+        html += '<td style="font-size: 11px;">' + urlData.min_response_time + ' / ' + urlData.max_response_time + ' ms</td>';
+        html += '<td><span style="font-weight: bold; color: ' + scoreColor + ';">' + urlData.performance_score + '</span></td>';
+        html += '<td style="font-size: 11px;">' + (urlData.last_visited || 'N/A') + '</td>';
+        html += '<td><button type="button" class="action-default" onclick="viewUrlDetails(\'' + escapeHtml(urlData.url) + '\')">View Details</button></td>';
+        html += '</tr>';
+    });
+    
+    html += '</tbody></table>';
+    
+    resultsDiv.innerHTML = html;
+}
+
+function viewUrlDetails(url) {
+    var formKey = '<?= $block->getFormKey() ?>';
+    var ajaxUrl = '<?= $block->getUrl("*/*/urlperformancereport") ?>';
+    
+    // Show loading
+    showUrlDetailsModal(true);
+    
+    var params = new URLSearchParams({
+        'isAjax': 'true',
+        'action': 'details',
+        'form_key': formKey,
+        'url': url
+    });
+    
+    fetch(ajaxUrl + '?' + params.toString(), {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success && data.data) {
+            displayUrlDetailsModal(data.data);
+        } else {
+            hideUrlDetailsModal();
+            alert('Error loading URL details: ' + (data.message || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        hideUrlDetailsModal();
+        alert('Error: ' + error.message);
+    });
+}
+
+function showUrlDetailsModal(loading) {
+    var modal = document.getElementById('url-details-modal');
+    if (!modal) {
+        // Create modal
+        modal = document.createElement('div');
+        modal.id = 'url-details-modal';
+        modal.className = 'url-details-modal';
+        modal.innerHTML = '<div class="url-details-modal-overlay" onclick="hideUrlDetailsModal()"></div><div class="url-details-modal-content"><div class="url-details-modal-header"><h2>URL Performance Details</h2><button type="button" class="url-details-modal-close" onclick="hideUrlDetailsModal()">&times;</button></div><div class="url-details-modal-body" id="url-details-modal-body"></div></div>';
+        document.body.appendChild(modal);
+    }
+    
+    if (loading) {
+        document.getElementById('url-details-modal-body').innerHTML = '<div class="admin__field note"><span class="loader-text">Loading details...</span></div>';
+    }
+    
+    modal.style.display = 'block';
+    document.body.style.overflow = 'hidden';
+}
+
+function hideUrlDetailsModal() {
+    var modal = document.getElementById('url-details-modal');
+    if (modal) {
+        modal.style.display = 'none';
+        document.body.style.overflow = '';
+    }
+}
+
+function displayUrlDetailsModal(details) {
+    var body = document.getElementById('url-details-modal-body');
+    if (!body) return;
+    
+    var scoreColor = details.performance_score >= 80 ? '#185b00' : (details.performance_score >= 60 ? '#e69500' : '#e22626');
+    var responseTimeClass = details.average_response_time > 2000 ? 'critical' : (details.average_response_time > 1000 ? 'high' : (details.average_response_time > 500 ? 'medium' : 'low'));
+    var ttfbClass = details.average_ttfb > 600 ? 'critical' : (details.average_ttfb > 400 ? 'high' : (details.average_ttfb > 200 ? 'medium' : 'low'));
+    
+    var html = '<div class="url-details-content">';
+    
+    // Performance Overview Section
+    html += '<div class="url-details-section">';
+    html += '<h3>Performance Overview</h3>';
+    html += '<div class="url-details-grid">';
+    html += '<div class="url-details-item"><label>URL:</label><div><a href="' + escapeHtml(details.url) + '" target="_blank" style="word-break: break-all;">' + escapeHtml(details.url) + '</a></div></div>';
+    html += '<div class="url-details-item"><label>Page Type:</label><div>' + escapeHtml(details.page_type) + '</div></div>';
+    html += '<div class="url-details-item"><label>Total Visits:</label><div><strong>' + details.visits + '</strong></div></div>';
+    html += '<div class="url-details-item"><label>Performance Score:</label><div><span style="font-size: 18px; font-weight: bold; color: ' + scoreColor + ';">' + details.performance_score + '/100</span></div></div>';
+    html += '<div class="url-details-item"><label>Average Response Time:</label><div><span class="audit-severity-badge ' + responseTimeClass + '">' + details.average_response_time + ' ms</span></div></div>';
+    html += '<div class="url-details-item"><label>Average TTFB:</label><div><span class="audit-severity-badge ' + ttfbClass + '">' + (details.average_ttfb > 0 ? details.average_ttfb + ' ms' : 'N/A') + '</span></div></div>';
+    html += '<div class="url-details-item"><label>Min/Max Response Time:</label><div>' + details.min_response_time + ' / ' + details.max_response_time + ' ms</div></div>';
+    html += '<div class="url-details-item"><label>Min/Max TTFB:</label><div>' + (details.min_ttfb > 0 ? details.min_ttfb + ' / ' + details.max_ttfb + ' ms' : 'N/A') + '</div></div>';
+    html += '<div class="url-details-item"><label>First Visited:</label><div>' + (details.first_visited || 'N/A') + '</div></div>';
+    html += '<div class="url-details-item"><label>Last Visited:</label><div>' + (details.last_visited || 'N/A') + '</div></div>';
+    html += '</div>';
+    html += '</div>';
+    
+    // Recent Samples Section
+    if (details.samples && details.samples.length > 0) {
+        html += '<div class="url-details-section">';
+        html += '<h3>Recent Samples (Last ' + Math.min(details.samples.length, 10) + ')</h3>';
+        html += '<div class="url-details-table-wrapper">';
+        html += '<table class="data-grid" style="width: 100%; font-size: 12px;">';
+        html += '<thead><tr><th>Timestamp</th><th>Response Time</th><th>TTFB</th><th>Status</th><th>Page Size</th></tr></thead><tbody>';
+        details.samples.slice(-10).reverse().forEach(function(sample) {
+            var rtClass = sample.response_time > 2000 ? 'critical' : (sample.response_time > 1000 ? 'high' : (sample.response_time > 500 ? 'medium' : 'low'));
+            var ttfbClass = 'low';
+            var ttfbValue = 'N/A';
+            if (sample.ttfb > 0) {
+                ttfbValue = sample.ttfb + ' ms';
+                if (sample.ttfb > 600) {
+                    ttfbClass = 'critical';
+                } else if (sample.ttfb > 400) {
+                    ttfbClass = 'high';
+                } else if (sample.ttfb > 200) {
+                    ttfbClass = 'medium';
+                }
+            }
+            html += '<tr>';
+            html += '<td style="color: #333;">' + escapeHtml(sample.timestamp) + '</td>';
+            html += '<td><span class="audit-severity-badge ' + rtClass + '">' + sample.response_time + ' ms</span></td>';
+            html += '<td>' + (sample.ttfb > 0 ? '<span class="audit-severity-badge ' + ttfbClass + '">' + sample.ttfb + ' ms</span>' : '<span style="color: #666;">N/A</span>') + '</td>';
+            html += '<td style="color: #333;">' + sample.status_code + '</td>';
+            html += '<td style="color: #333;">' + formatBytes(sample.page_size || 0) + '</td>';
+            html += '</tr>';
+        });
+        html += '</tbody></table>';
+        html += '</div>';
+        html += '</div>';
+    }
+    
+    // Areas of Improvement Section
+    if (details.recommendations && details.recommendations.length > 0) {
+        html += '<div class="url-details-section">';
+        html += '<h3>Areas of Improvement</h3>';
+        details.recommendations.forEach(function(rec) {
+            var priorityClass = (rec.priority || 'medium').toLowerCase();
+            html += '<div class="improvement-item ' + priorityClass + '" style="margin-bottom: 15px; padding: 15px; border-left: 4px solid ' + (priorityClass === 'critical' ? '#e22626' : (priorityClass === 'high' ? '#e69500' : '#1979c3')) + ';">';
+            html += '<div class="improvement-header" style="margin-bottom: 10px;">';
+            html += '<span class="improvement-title" style="font-weight: bold; font-size: 14px;">' + escapeHtml(rec.issue) + '</span>';
+            html += '<span class="audit-severity-badge ' + priorityClass + '" style="margin-left: 10px;">' + escapeHtml(rec.priority) + '</span>';
+            html += '<span style="margin-left: 10px; color: #666; font-size: 12px;">' + escapeHtml(rec.category) + '</span>';
+            html += '</div>';
+            html += '<div class="improvement-description" style="margin-bottom: 10px; color: #666;">' + escapeHtml(rec.description) + '</div>';
+            html += '<div style="margin-top: 10px;"><strong style="color: #1979c3;">Impact:</strong> <span style="font-weight: 600;">' + escapeHtml(rec.impact) + '</span></div>';
+            
+            // Actions
+            if (rec.actions && rec.actions.length > 0) {
+                html += '<div style="margin-top: 10px;"><strong style="color: #1979c3;">Recommended Actions:</strong>';
+                html += '<ul style="margin: 5px 0 0 20px; padding: 0;">';
+                rec.actions.forEach(function(action) {
+                    html += '<li style="margin: 5px 0; color: #333;">' + escapeHtml(action) + '</li>';
+                });
+                html += '</ul>';
+                html += '</div>';
+            }
+            
+            html += '</div>';
+        });
+        html += '</div>';
+    }
+    
+    html += '</div>';
+    
+    body.innerHTML = html;
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    refreshMetrics();
+    toggleAutoRefresh(); // Start auto-refresh if checked
+    loadUrlReport(); // Load URL performance report
+});
+</script>
+

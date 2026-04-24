@@ -1,0 +1,422 @@
+<div class="admin__page-section code-audit__header">
+    <div class="admin__page-section-title">
+        <span class="title"><?= __('Performance Optimization Scanner') ?></span>
+        <span class="subtitle">
+            <?= __('Scan codebase, database, and filesystem for performance issues and optimization opportunities.') ?>
+        </span>
+    </div>
+    <div class="admin__page-section-item">
+        <div class="admin__field-group">
+            <div class="admin__field">
+                <label class="admin__field-label" for="scan_type"><span><?= __('Scan Type') ?></span></label>
+                <div class="admin__field-control">
+                    <select id="scan_type" class="admin__control-select">
+                        <option value="all"><?= __('All (Code + Database + Filesystem)') ?></option>
+                        <option value="code"><?= __('Code Only') ?></option>
+                        <option value="database"><?= __('Database Only') ?></option>
+                        <option value="filesystem"><?= __('Filesystem Only') ?></option>
+                    </select>
+                </div>
+            </div>
+            <div class="admin__field">
+                <label class="admin__field-label" for="module_select"><span><?= __('Select Module (Code scan only)') ?></span></label>
+                <div class="admin__field-control">
+                    <select id="module_select" class="admin__control-select">
+                        <option value="all"><?= __('-- Scan All Modules --') ?></option>
+                        <?php foreach ($block->getModules() as $module): ?>
+                            <option value="<?= $module['name'] ?>">
+                                <?= $module['name'] ?><?= $module['enabled'] ? '' : ' (disabled)' ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="page-main-actions">
+            <div class="page-actions">
+                <div class="page-actions-buttons">
+                    <button id="perf-scan-btn" title="<?= __('Run Performance Scan') ?>" type="button" class="action-default primary" onclick="runPerformanceScan()">
+                        <span><?= __('Run Performance Scan') ?></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="admin__data-grid-wrap code-audit__grid">
+    <div id="perf-loading-mask" class="admin__field note no-display code-audit__loader">
+        <div class="admin__control-support-text">
+            <span class="loader-text"><?= __('Scanning for performance issues... This may take a while.') ?></span>
+        </div>
+    </div>
+
+    <div id="perf-results-wrapper" class="admin__data-grid-wrap no-display">
+        <div id="perf-summary" class="code-audit__summary" style="margin-bottom: 20px;">
+            <div class="code-audit__summary-card code-audit__summary-critical">
+                <span class="code-audit__summary-label"><?= __('Critical') ?></span>
+                <span class="code-audit__summary-value" data-severity="Critical">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-high">
+                <span class="code-audit__summary-label"><?= __('High') ?></span>
+                <span class="code-audit__summary-value" data-severity="High">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-medium">
+                <span class="code-audit__summary-label"><?= __('Medium') ?></span>
+                <span class="code-audit__summary-value" data-severity="Medium">0</span>
+            </div>
+            <div class="code-audit__summary-card code-audit__summary-low">
+                <span class="code-audit__summary-label"><?= __('Low') ?></span>
+                <span class="code-audit__summary-value" data-severity="Low">0</span>
+            </div>
+        </div>
+
+        <div class="admin__field-group" style="margin-bottom: 15px;">
+            <div class="admin__field">
+                <label class="admin__field-label" for="perf-filter-severity"><span><?= __('Severity') ?></span></label>
+                <div class="admin__field-control">
+                    <select id="perf-filter-severity" class="admin__control-select" onchange="filterResults()">
+                        <option value="all"><?= __('All') ?></option>
+                        <option value="Critical"><?= __('Critical') ?></option>
+                        <option value="High"><?= __('High') ?></option>
+                        <option value="Medium"><?= __('Medium') ?></option>
+                        <option value="Low"><?= __('Low') ?></option>
+                    </select>
+                </div>
+            </div>
+            <div class="admin__field">
+                <label class="admin__field-label" for="perf-filter-category"><span><?= __('Category') ?></span></label>
+                <div class="admin__field-control">
+                    <select id="perf-filter-category" class="admin__control-select" onchange="filterResults()">
+                        <option value="all"><?= __('All') ?></option>
+                        <option value="Database"><?= __('Database') ?></option>
+                        <option value="Caching"><?= __('Caching') ?></option>
+                        <option value="Memory"><?= __('Memory') ?></option>
+                        <option value="Logging"><?= __('Logging') ?></option>
+                        <option value="Media"><?= __('Media') ?></option>
+                        <option value="Frontend"><?= __('Frontend') ?></option>
+                        <option value="Events"><?= __('Events') ?></option>
+                    </select>
+                </div>
+            </div>
+            <div class="admin__field">
+                <label class="admin__field-label" for="perf-filter-search"><span><?= __('Search') ?></span></label>
+                <div class="admin__field-control">
+                    <input type="text" id="perf-filter-search" class="admin__control-text" placeholder="<?= __('Search...') ?>" onkeyup="filterResults()">
+                </div>
+            </div>
+        </div>
+
+        <div id="perf-pagination" class="code-audit__pagination no-display" style="margin-bottom: 15px;">
+            <div class="code-audit__pagination-info">
+                <span id="perf-pagination-info"><?= __('Page 1 of 1') ?></span>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <label style="font-size: 11px; margin-right: 5px;"><?= __('Per Page:') ?></label>
+                <select id="perf-page-size" class="admin__control-select" style="width: 80px;" onchange="changePageSize()">
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+                <button id="perf-page-prev" class="action-default" onclick="goToPage('prev')" disabled>
+                    <span><?= __('Prev') ?></span>
+                </button>
+                <button id="perf-page-next" class="action-default" onclick="goToPage('next')" disabled>
+                    <span><?= __('Next') ?></span>
+                </button>
+            </div>
+        </div>
+
+        <table class="data-grid" id="perf-results-table">
+            <thead>
+                <tr>
+                    <th class="data-grid-th"><?= __('Severity') ?></th>
+                    <th class="data-grid-th"><?= __('Category') ?></th>
+                    <th class="data-grid-th"><?= __('File') ?></th>
+                    <th class="data-grid-th"><?= __('Line') ?></th>
+                    <th class="data-grid-th"><?= __('Issue') ?></th>
+                    <th class="data-grid-th"><?= __('Message') ?></th>
+                    <th class="data-grid-th"><?= __('Code') ?></th>
+                </tr>
+            </thead>
+            <tbody id="perf-results-body">
+            </tbody>
+        </table>
+    </div>
+
+    <div id="perf-empty-state" class="message message-success no-display">
+        <?= __('No performance issues detected. Great job!') ?>
+    </div>
+
+    <div id="perf-recommendations" class="admin__page-section no-display" style="margin-top: 30px;">
+        <div class="admin__page-section-title">
+            <span class="title"><?= __('Performance Optimization Recommendations') ?></span>
+        </div>
+        <div class="admin__page-section-content">
+            <ul id="recommendations-list" style="list-style: disc; padding-left: 20px;">
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script>
+function perfEscapeHtml(text) {
+    var map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    };
+    if (!text) {
+        return '';
+    }
+    return text.toString().replace(/[&<>"']/g, function (m) { return map[m]; });
+}
+
+var perfState = {
+    allRows: [],
+    filteredRows: [],
+    currentPage: 1,
+    pageSize: 25,
+    filters: {
+        severity: 'all',
+        category: 'all',
+        query: ''
+    }
+};
+
+function runPerformanceScan() {
+    var scanType = document.getElementById('scan_type').value;
+    var module = document.getElementById('module_select').value;
+    var loader = document.getElementById('perf-loading-mask');
+    var wrapper = document.getElementById('perf-results-wrapper');
+    var emptyState = document.getElementById('perf-empty-state');
+    var recommendations = document.getElementById('perf-recommendations');
+    var summary = document.getElementById('perf-summary');
+
+    loader.classList.remove('no-display');
+    wrapper.classList.add('no-display');
+    emptyState.classList.add('no-display');
+    recommendations.classList.add('no-display');
+    summary.classList.add('no-display');
+    document.getElementById('perf-pagination').classList.add('no-display');
+
+    fetch('<?= $block->getAjaxUrl() ?>?isAjax=true', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: 'form_key=' + '<?= $block->getFormKey() ?>' + 
+              '&scan_type=' + encodeURIComponent(scanType) +
+              '&module=' + encodeURIComponent(module)
+    })
+    .then(function (response) {
+        if (!response.ok) {
+            throw new Error('HTTP error! status: ' + response.status);
+        }
+        var contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('application/json')) {
+            return response.text().then(function(text) {
+                throw new Error('Expected JSON but got: ' + contentType);
+            });
+        }
+        return response.json();
+    })
+    .then(function (data) {
+        loader.classList.add('no-display');
+        if (!data.success) {
+            alert('Error: ' + (data.message || 'Unknown error'));
+            return;
+        }
+
+        var results = data.data || [];
+        var recs = data.recommendations || [];
+
+        perfState.allRows = results;
+        perfState.currentPage = 1;
+        
+        if (results.length === 0) {
+            emptyState.classList.remove('no-display');
+            wrapper.classList.add('no-display');
+            document.getElementById('perf-pagination').classList.add('no-display');
+        } else {
+            emptyState.classList.add('no-display');
+            filterResults();
+            summary.classList.remove('no-display');
+        }
+
+        if (recs.length > 0) {
+            renderRecommendations(recs);
+            recommendations.classList.remove('no-display');
+        }
+    })
+    .catch(function (error) {
+        loader.classList.add('no-display');
+        alert('An error occurred while scanning for performance issues.');
+        console.error(error);
+    });
+}
+
+function filterResults() {
+    var severityFilter = document.getElementById('perf-filter-severity').value;
+    var categoryFilter = document.getElementById('perf-filter-category').value;
+    var searchQuery = document.getElementById('perf-filter-search').value.toLowerCase();
+
+    perfState.filteredRows = perfState.allRows.filter(function(row) {
+        if (severityFilter !== 'all' && row.severity !== severityFilter) {
+            return false;
+        }
+        if (categoryFilter !== 'all' && row.category !== categoryFilter) {
+            return false;
+        }
+        if (searchQuery && !(
+            (row.file || '').toLowerCase().includes(searchQuery) ||
+            (row.message || '').toLowerCase().includes(searchQuery) ||
+            (row.issue || '').toLowerCase().includes(searchQuery)
+        )) {
+            return false;
+        }
+        return true;
+    });
+
+    perfState.currentPage = 1;
+    renderResults();
+}
+
+function renderResults() {
+    var tbody = document.getElementById('perf-results-body');
+    var summary = document.getElementById('perf-summary');
+    var pagination = document.getElementById('perf-pagination');
+    var emptyState = document.getElementById('perf-empty-state');
+
+    tbody.innerHTML = '';
+
+    var total = perfState.filteredRows.length;
+    var pageSize = perfState.pageSize;
+    var totalPages = total === 0 ? 1 : Math.ceil(total / pageSize);
+    
+    if (perfState.currentPage > totalPages) {
+        perfState.currentPage = totalPages;
+    }
+    
+    var startIndex = (perfState.currentPage - 1) * pageSize;
+    var endIndex = Math.min(startIndex + pageSize, total);
+    var pageRows = perfState.filteredRows.slice(startIndex, endIndex);
+
+    var counts = {
+        'Critical': 0,
+        'High': 0,
+        'Medium': 0,
+        'Low': 0
+    };
+
+    // Count all filtered rows for summary
+    perfState.filteredRows.forEach(function (row) {
+        var sev = (row.severity || '').toString();
+        if (counts.hasOwnProperty(sev)) {
+            counts[sev]++;
+        }
+    });
+
+    // Render only current page rows
+    pageRows.forEach(function (row) {
+        var tr = document.createElement('tr');
+        var severityClass = (row.severity || '').toString().toLowerCase();
+        var categoryClass = (row.category || '').toLowerCase().replace(/\s+/g, '-');
+
+        tr.innerHTML = `
+            <td>
+                <span class="audit-severity-badge ${severityClass}">${perfEscapeHtml(row.severity || 'N/A')}</span>
+            </td>
+            <td>
+                <span class="audit-category-badge ${categoryClass}">${perfEscapeHtml(row.category || 'N/A')}</span>
+            </td>
+            <td style="font-family: monospace; font-size: 0.9em;">${perfEscapeHtml(row.file || 'N/A')}</td>
+            <td>${row.line || 'N/A'}</td>
+            <td>${perfEscapeHtml(row.issue || 'N/A')}</td>
+            <td>${perfEscapeHtml(row.message || '')}</td>
+            <td style="font-family: monospace; font-size: 0.85em; max-width: 200px; word-break: break-all;">
+                ${perfEscapeHtml(row.content || '')}
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    // Update summary
+    Object.keys(counts).forEach(function (key) {
+        var el = summary.querySelector('.code-audit__summary-value[data-severity="' + key + '"]');
+        if (el) {
+            el.textContent = counts[key];
+        }
+    });
+
+    // Update pagination
+    if (total === 0) {
+        emptyState.classList.remove('no-display');
+        pagination.classList.add('no-display');
+        document.getElementById('perf-results-wrapper').classList.add('no-display');
+    } else {
+        emptyState.classList.add('no-display');
+        pagination.classList.remove('no-display');
+        document.getElementById('perf-results-wrapper').classList.remove('no-display');
+        
+        // Update pagination info
+        var pageInfo = document.getElementById('perf-pagination-info');
+        if (pageInfo) {
+            pageInfo.textContent = 'Page ' + perfState.currentPage + ' of ' + totalPages + 
+                ' (Showing ' + (startIndex + 1) + '-' + endIndex + ' of ' + total + ')';
+        }
+        
+        // Update pagination buttons
+        var prevBtn = document.getElementById('perf-page-prev');
+        var nextBtn = document.getElementById('perf-page-next');
+        if (prevBtn) {
+            prevBtn.disabled = perfState.currentPage <= 1;
+        }
+        if (nextBtn) {
+            nextBtn.disabled = perfState.currentPage >= totalPages;
+        }
+    }
+}
+
+function goToPage(direction) {
+    var total = perfState.filteredRows.length;
+    var totalPages = total === 0 ? 1 : Math.ceil(total / perfState.pageSize);
+    
+    if (direction === 'prev' && perfState.currentPage > 1) {
+        perfState.currentPage--;
+    } else if (direction === 'next' && perfState.currentPage < totalPages) {
+        perfState.currentPage++;
+    }
+    
+    renderResults();
+}
+
+function changePageSize() {
+    var pageSizeSelect = document.getElementById('perf-page-size');
+    perfState.pageSize = parseInt(pageSizeSelect.value, 10);
+    perfState.currentPage = 1;
+    renderResults();
+}
+
+function renderRecommendations(recs) {
+    var list = document.getElementById('recommendations-list');
+    list.innerHTML = '';
+
+    recs.forEach(function (rec) {
+        var li = document.createElement('li');
+        li.style.marginBottom = '10px';
+        var priorityClass = (rec.priority || 'Medium').toLowerCase();
+        li.innerHTML = `
+            <strong>${perfEscapeHtml(rec.title)}</strong> 
+            <span class="audit-severity-badge ${priorityClass}" style="margin-left: 5px;">${perfEscapeHtml(rec.priority)}</span>
+            <span style="color: #666; font-size: 0.9em;">[${perfEscapeHtml(rec.category)}]</span><br/>
+            <span style="color: #666;">${perfEscapeHtml(rec.description)}</span>
+        `;
+        list.appendChild(li);
+    });
+}
+</script>
+
